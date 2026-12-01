@@ -23,19 +23,21 @@ class ShipmentScheduleServices
         $shipmentSchedule,
         $status = 'Waiting for approval',
         $custCode = null,
-        $custDesc = null
+        $custDesc = null,
+        $shipto = null
     ) {
         DB::beginTransaction();
 
         try {
             $userId = Auth::id();
-
+            $locationstring = '';
             Log::channel('shipmentSchedule')->info('SERVICE START', [
                 'approver' => $approver,
                 'idPrm' => $idPrm,
                 'status' => $status,
                 'custCode' => $custCode,
                 'custDesc' => $custDesc,
+                'shipto' => $shipto,
                 'detail_count' => is_array($shipmentSchedule)
                     ? count($shipmentSchedule)
                     : 0,
@@ -53,6 +55,7 @@ class ShipmentScheduleServices
                 $shipmentSchedule[0]['sodNbr'] ?? null;
             $shipmentScheduleMstr->ssm_cust_code = $custCode;
             $shipmentScheduleMstr->ssm_cust_desc = $custDesc;
+
 
             $shipmentScheduleMstr->save();
 
@@ -75,12 +78,13 @@ class ShipmentScheduleServices
 
                 $shipmentScheduleDet->created_by = $userId;
                 $shipmentScheduleDet->ssd_sod_site = $order['sodSite'];
-                $shipmentScheduleDet->ssd_sod_shipto = $order['sodShip'];
+                $shipmentScheduleDet->ssd_sod_shipto = $shipto;
+                // $shipmentScheduleDet->ssd_sod_shipto = $order['sodShip'];
                 $shipmentScheduleDet->ssd_sod_line = $order['sodLine'];
                 $shipmentScheduleDet->ssd_sod_part = $order['sodPart'];
                 $shipmentScheduleDet->ssd_sod_desc = $order['sodDesc'];
                 $shipmentScheduleDet->ssd_sod_lot = $order['sodLot'] ?? null;
-                $shipmentScheduleDet->ssd_uom = $order['ssdUom'] ?? $order['sodUom'] ?? null;
+                $shipmentScheduleDet->ssd_uom = $order['ssdUom'] ?? $order['sodUm'] ?? null;
 
                 $shipmentScheduleDet->ssd_sod_qty_ord =
                     $order['totalToPickQty'];
@@ -97,7 +101,7 @@ class ShipmentScheduleServices
                     'sodNbr' => $order['sodNbr'] ?? null,
                     'sodLine' => $order['sodLine'] ?? null,
                 ]);
-
+                log::info($order['locations']);
                 foreach (($order['locations'] ?? []) as $locationIndex => $location) {
                     Log::channel('shipmentSchedule')->info('LOCATION START', [
                         'detail_id' => $shipmentScheduleDet->id,
@@ -126,18 +130,21 @@ class ShipmentScheduleServices
                     $shipmentScheduleLocation->ssl_level =
                         $location['level'] ?? '0';
 
+                    $locationstring = $location['loc'];
+
+
                     $shipmentScheduleLocation->ssl_bin =
                         $location['bin'] ?? '0';
 
                     $shipmentScheduleLocation->ssl_qty_to_pick =
                         is_numeric($location['qtyToPick'] ?? null)
-                            ? $location['qtyToPick']
-                            : 0;
+                        ? $location['qtyToPick']
+                        : 0;
 
                     $shipmentScheduleLocation->ssl_qty_pick =
                         is_numeric($location['qtyPick'] ?? null)
-                            ? $location['qtyPick']
-                            : 0;
+                        ? $location['qtyPick']
+                        : 0;
 
                     $shipmentScheduleLocation->save();
 
@@ -168,6 +175,80 @@ class ShipmentScheduleServices
                         'qty_to_pick' => $shipmentScheduleLocation->ssl_qty_to_pick,
                         'qty_pick' => $shipmentScheduleLocation->ssl_qty_pick,
                     ]);
+                }
+            }
+            if ($status == 'Draft') {
+                foreach ($shipmentSchedule as $index => $order) {
+                    if (count($order['locations']) == 0) {
+                        $partstring = $order['sodPart'];
+                        $lotstring = $order['sodLot'];
+                        $sitestring = $order['sodSite'];
+                        $idmaster = $shipmentScheduleMstr->id;
+                        $inventory = xxinvDet::where('xxinv_part', $partstring)
+                            ->where('xxinv_lot', $lotstring)
+                            ->where('xxinv_site', $sitestring)
+                            ->where('xxinv_loc', $locationstring)
+                            ->orderBy('xxinv_bin')
+                            ->get();
+                        foreach ($inventory as $locationIndex => $location) {
+
+                            $shipmentScheduleDet = ShipmentScheduleDet::where('ssm_id', $idmaster)
+                                ->where('ssd_sod_part', $order['sodPart'])
+                                ->where('ssd_sod_line', $order['sodLine'])
+                                ->where('ssd_sod_lot', $order['sodLot'])
+                                ->first();
+
+                            $shipmentScheduleLocation = new ShipmentScheduleLoc();
+
+                            $shipmentScheduleLocation->created_by = $userId;
+                            $shipmentScheduleLocation->ssd_id =
+                                $shipmentScheduleDet->id;
+
+                            $shipmentScheduleLocation->ssl_site =
+                                $location['xxinv_site'] ?? $order['sodSite'] ?? '0';
+
+                            $shipmentScheduleLocation->ssl_warehouse =
+                                $location['xxinv_wrh'] ?? '0';
+
+                            $shipmentScheduleLocation->ssl_location =
+                                $location['xxinv_loc'] ?? '0';
+
+                            $shipmentScheduleLocation->ssl_lotserial =
+                                $order['sodLot'];
+
+                            $shipmentScheduleLocation->ssl_level =
+                                $location['xxinv_level'] ?? '0';
+
+
+
+
+                            $shipmentScheduleLocation->ssl_bin =
+                                $location['xxinv_bin'] ?? '0';
+
+                            $shipmentScheduleLocation->ssl_qty_to_pick =
+                                is_numeric($order['totalToPickQty'] ?? null)
+                                ? $order['totalToPickQty']
+                                : 0;
+
+                            $shipmentScheduleLocation->ssl_qty_pick =
+                                0;
+
+                            $shipmentScheduleLocation->save();
+
+
+
+                            Log::channel('shipmentSchedule')->info('LOCATION SAVED', [
+                                'location_id' => $shipmentScheduleLocation->id,
+                                'detail_id' => $shipmentScheduleDet->id,
+                                'site' => $shipmentScheduleLocation->ssl_site,
+                                'warehouse' => $shipmentScheduleLocation->ssl_warehouse,
+                                'location' => $shipmentScheduleLocation->ssl_location,
+                                'lotserial' => $shipmentScheduleLocation->ssl_lotserial,
+                                'qty_to_pick' => $shipmentScheduleLocation->ssl_qty_to_pick,
+                                'qty_pick' => $shipmentScheduleLocation->ssl_qty_pick,
+                            ]);
+                        }
+                    }
                 }
             }
 
@@ -237,7 +318,7 @@ class ShipmentScheduleServices
                     $this->writeTransactionHistory(
                         $shipmentScheduleDet,
                         $shipmentScheduleLocation,
-                        'Shipment Reject',
+                        'Shipment Approval Reject',
                         $reason,
                         $qtyPick
                     );
@@ -287,18 +368,18 @@ class ShipmentScheduleServices
                 foreach ($shipmentScheduleDet->shipmentScheduleLoc as $shipmentScheduleLocation) {
                     $qtyPick = (float) ($shipmentScheduleLocation->ssl_qty_pick ?? 0);
 
-                    if ($qtyPick <= 0) {
-                        continue;
-                    }
-                 // Kembalikan stok: shp -> wrh
-                    $this->issso($shipmentScheduleDet->ssd_sod_part, $shipmentScheduleLocation,$qtyPick);
+                    //     if ($qtyPick <= 0) {
+                    //         continue;
+                    //     }
+                    //     // Kembalikan stok: shp -> wrh
+                    //     $this->issso($shipmentScheduleDet->ssd_sod_part, $shipmentScheduleLocation, $qtyPick);
 
-                    
+
 
                     $this->writeTransactionHistory(
                         $shipmentScheduleDet,
                         $shipmentScheduleLocation,
-                        'Shipment Approved',
+                        'Shipment Approval Approve',
                         $reason ?? 'Approved Shipment Schedule',
                         $qtyPick
                     );
@@ -336,9 +417,9 @@ class ShipmentScheduleServices
         $approver,
         $idSsm,
         $shipmentSchedule,
+        $custCode,
+        $custDesc,
         $status = 'Waiting for approval',
-        $custCode = null,
-        $custDesc = null
     ) {
         DB::beginTransaction();
 
@@ -628,20 +709,50 @@ class ShipmentScheduleServices
                         // Kembalikan persediaan: shp -> wrh
                         $this->moveInventory($detail->ssd_sod_part, $location, -$qtyPick);
 
-                        $this->writeTransactionHistory(
-                            $detail,
-                            $location,
-                            'Shipment Delete Draft',
-                            'Delete Draft Shipment',
-                            $qtyPick
-                        );
+                        // $this->writeTransactionHistory(
+                        //     $detail,
+                        //     $location,
+                        //     'Shipment Delete Draft',
+                        //     'Delete Draft Shipment',
+                        //     $qtyPick
+                        // );
                     }
+                    // else {
+
+                    //     // $this->writeTransactionHistory(
+                    //     //     $detail,
+                    //     //     $location,
+                    //     //     'Shipment Delete Draft',
+                    //     //     'Delete Draft Shipment',
+                    //     //     0
+                    //     // );
+                    // }
 
                     $location->delete();
                 }
                 $detail->delete();
             }
-
+            $trx = new TransactionHistory();
+            $trx->tr_nbr = $shipment->ssm_number ?? '';
+            $trx->tr_order = '';
+            $trx->tr_program = 'Shipment Module';
+            $trx->tr_activity = 'Shipment Delete Draft';
+            $trx->tr_user = Auth::user()->username ?? '';
+            $trx->tr_part = '-';
+            $trx->tr_uom =  '-';
+            $trx->tr_line =  '-';
+            $trx->tr_lot =  '-';
+            $trx->tr_qty = 0;
+            $trx->tr_date = now();
+            $trx->tr_reference = '';
+            $trx->tr_site =  '-';
+            $trx->tr_location = '-';
+            $trx->tr_warehouse =  '-';
+            $trx->tr_level =  '-';
+            $trx->tr_bin =  '-';
+            $trx->tr_remark = '';
+            $trx->save();
+            ShipperConfirm::where('ssm_id', $shipment->id)->delete();
             // Hapus approval jika ada
             ShipmentScheduleApproval::where('ssm_id', $shipment->id)->delete();
 
@@ -706,8 +817,14 @@ class ShipmentScheduleServices
             throw new \Exception('Inventory tidak ditemukan.');
         }
 
-        $inventory->xxinv_qty_wrh = max(0, (float) $inventory->xxinv_qty_wrh - $qty);
-        $inventory->xxinv_qty_shp = max(0, (float) $inventory->xxinv_qty_shp + $qty);
+
+        // $inventory->xxinv_qty_wrh = max(0, (float) $inventory->xxinv_qty_wrh - $qty);
+        // $inventory->xxinv_qty_shp = max(0, (float) $inventory->xxinv_qty_shp + $qty);
+
+        $inventory->xxinv_qty_shp = $inventory->xxinv_qty_shp + $qty;
+        // $inventory->xxinv_qtyoh = $inventory->xxinv_qtyoh - $qty;
+        $inventory->xxinv_qty_wrh =  $inventory->xxinv_qty_wrh - $qty;
+
         $inventory->save();
     }
 

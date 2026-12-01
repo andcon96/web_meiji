@@ -764,6 +764,7 @@ class APIPicklistShopping extends Controller
         $detail = [];
         $master = [];
         $currentpart = [];
+        $currentlot = [];
         $wonbr = [];
         $locationlist  = [];
         $wonbrstring = '';
@@ -779,6 +780,7 @@ class APIPicklistShopping extends Controller
         } else {
             $listData = $hasil[1];
         }
+
         $currentWo = '';
         foreach ($listData as $key => $value) {
             $item = (string)$value->t_comp ?? '';
@@ -820,15 +822,17 @@ class APIPicklistShopping extends Controller
             //     ->first();
             // if (!$picklistshopping) {
 
-            // dd($currentpart,$item);
+            // dd($currentWo,$value->t_nbr);
             if ($currentWo != (string)$value->t_nbr) {
 
                 $currentWo = (string)$value->t_nbr;
                 // log::info('test');
 
-                if ($currentpart != $item) {
+                if ($currentpart != $item || $currentlot != $lot) {
                     $locationlist = [];
                     $currentpart = $item;
+                    $currentlot = $lot;
+
                     $xxinvdet = xxinvDet::where('xxinv_part', $item)
                         // ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
                         // ->when($site !== '', fn($query) => $query->where('xxinv_site', $site))
@@ -836,10 +840,10 @@ class APIPicklistShopping extends Controller
                         ->where('xxinv_site', $site)
 
                         ->where('xxinv_lot', $lot)
-                        ->where('xxinv_qty_wrh', '<>', null)
-                        ->where('xxinv_qty_wrh', '>', 0)
+                        // ->where('xxinv_qty_wrh', '<>', null)
+                        // ->where('xxinv_qty_wrh', '>', 0)
                         ->get();
-
+                    // dd($xxinvdet);
                     // log::info('item '. $item . ' site '. $site. ' lot '. $lot);
                     if (count($xxinvdet) > 0) {
 
@@ -1008,11 +1012,14 @@ class APIPicklistShopping extends Controller
                 //     }
                 // }
 
-                if ($currentpart != $item) {
+                if ($currentpart != $item || $currentlot != $lot) {
+
+                    //    dd('stop',$item,$currentpart,$lot,$currentlot);
                     // dump($currentpart);
                     // dump($item);
                     $locationlist = [];
                     $currentpart = $item;
+                    $currentlot = $lot;
                     $xxinvdet = xxinvDet::where('xxinv_part', $item)
                         // ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
                         // ->when($site !== '', fn($query) => $query->where('xxinv_site', $site))
@@ -1076,6 +1083,7 @@ class APIPicklistShopping extends Controller
                             }
                         } else {
 
+
                             $picklist = picklistShopping::query();
                             // $picklist->where('ps_approver', Auth::user()->username);
                             $picklist->where('ps_number', (string)$value->t_nbr);
@@ -1087,9 +1095,14 @@ class APIPicklistShopping extends Controller
 
                             if (!$picklistRecord) {
                                 foreach ($xxinvdet as $xxinvdet) {
+                                    //                  if($item == 'TAZBA' and $lot =='lot10'){
+                                    //     // dd('stop');
+                                    //     dd($currentpart,$item,$currentlot,$lot,$currentpart != $item || $currentlot != $lot,$picklistRecord,
+                                    //     $xxinvdet->xxinv_part == $item ,$xxinvdet);
+                                    //     dd($currentpart != $item && $currentlot != $lot);
+                                    // }
 
-
-                                    if ($xxinvdet->xxinv_part == $item && $xxinvdet->xxinv_lot == $lot && $xxinvdet->xxinv_site == $site) {
+                                    if (strtolower($xxinvdet->xxinv_part) == strtolower($item) && strtolower($xxinvdet->xxinv_lot) == strtolower($lot) && $xxinvdet->xxinv_site == $site) {
 
                                         $locationlist[] =  [
                                             // 'id' => (string)$value->t_id ?? '',
@@ -1174,7 +1187,7 @@ class APIPicklistShopping extends Controller
             // }
         }
 
-
+        // dd($wonbr);
         if (count($wonbr) == 0) {
             return response()->json([
                 'Status' => 'Error',
@@ -1230,11 +1243,12 @@ class APIPicklistShopping extends Controller
 
                             if (isset($locdet['qtyloc']) && $locdet['qtyloc'] != 0) {
 
-                                if ($wo['wonbrnbr'] == 'manual') {
-                                    $wonbr = '';
-                                } else {
-                                    $wonbr = $wo['wonbrnbr'];
-                                }
+                                // if ($wo['wonbrnbr'] == 'manual') {
+                                //     $wonbr = '';
+                                // } else {
+                                    
+                                // }
+                                $wonbr = $wo['wonbrnbr'];
                                 $wopart = $wo['wopart'];
                                 $wobatch = $wo['wobatch'];
                                 $wolot = $wo['woid'];
@@ -1249,6 +1263,7 @@ class APIPicklistShopping extends Controller
                                 $loc = $det['loc'];
                                 $oldloc = $locdet['loc'];
 
+                               
                                 $domain = Domain::first();
                                 $domainCode = $domain->domain ?? '';
 
@@ -1376,10 +1391,11 @@ class APIPicklistShopping extends Controller
                                         ->where('ps_part', $wodpart)
                                         ->where('ps_lot', $lot)
                                         ->where('ps_wo_lot', $wolot)
-                                        ->where('ps_status', 'PICK')
+                                        ->where('ps_status', 'shopping')
                                         ->where('ps_warehouse', $wrh)
                                         ->where('ps_level', $level)
                                         ->where('ps_bin', $bin)
+                                        ->where('ps_loc',$oldloc)
                                         ->first();
                                     if (!$checkpicklistshopping) {
                                         // log::info('masuk');
@@ -1395,6 +1411,7 @@ class APIPicklistShopping extends Controller
                                         $shopping->ps_status = "shopping";
                                         $shopping->ps_wo_part = $wopart;
                                         $shopping->ps_wo_batch = $wobatch;
+                                        $shopping->ps_loc = $oldloc;
                                         $shopping->save();
 
                                         $shoppingdetail = new PicklistShoppingDetail();
@@ -1434,6 +1451,24 @@ class APIPicklistShopping extends Controller
                                             $picklistshoppingdetail->psd_qty_topick = $det['qtytopick'] ?? 0;
                                             $picklistshoppingdetail->psd_qty_kemasan = $det['qtykem'] ?? 0;
                                             $picklistshoppingdetail->save();
+                                        } else {
+                                            $shoppingdetail = new PicklistShoppingDetail();
+                                            $shoppingdetail->ps_id = $shopping->id;
+                                            $shoppingdetail->psd_nbr = $wonbr;
+                                            $shoppingdetail->psd_part = $wodpart;
+                                            $shoppingdetail->psd_lot = $lot;
+                                            $shoppingdetail->psd_site = $site;
+                                            $shoppingdetail->psd_loc = $oldloc;
+                                            $shoppingdetail->psd_wh = $wrh;
+                                            $shoppingdetail->psd_level = $level;
+                                            $shoppingdetail->psd_bin = $bin;
+                                            $shoppingdetail->psd_status = "shopping";
+                                            $shoppingdetail->psd_approver = $approver;
+                                            $shoppingdetail->psd_qty_req = $det['qtyreq'] ?? 0;
+                                            $shoppingdetail->psd_qty_picked = $qty;
+                                            $shoppingdetail->psd_qty_topick = $det['qtytopick'] ?? 0;
+                                            $shoppingdetail->psd_qty_kemasan = $det['qtykem'] ?? 0;
+                                            $shoppingdetail->save();
                                         }
                                     }
 
@@ -1478,7 +1513,8 @@ class APIPicklistShopping extends Controller
                     }
                 }
             }
-
+            // DB::rollBack();
+            // dd('stop');
             DB::commit();
 
 
@@ -1532,6 +1568,7 @@ class APIPicklistShopping extends Controller
             $qty = $data['qtypick'] ?? '';
             $site = $data['site'] ?? '2100';
             $loc = $data['loc'] ?? '';
+            $psid = $data['idps'];
             // $wrh = $data['wrh'] ?? '';
             // $level = $data['level'] ?? '';
             // $bin = $data['bin'] ?? '';
@@ -1542,14 +1579,20 @@ class APIPicklistShopping extends Controller
             // log::info($wonbr . ' ' . $id . ' ' . $part . ' ' . $lot . ' ' . $wrh . ' ' . $level . ' ' . $bin . ' ' . $status);
             // dd('stop');
             // $locto = $data['loc'];
-            $picklist = picklistShopping::with('getPicklistShoppingDetail')->where('ps_number', $wonbr)
-                ->where('ps_wo_lot', $id)
-                ->where('ps_part', $part)
-                ->where('ps_lot', $lot)
-                ->where('ps_warehouse', $wrh)
-                ->where('ps_level', $level)
-                ->where('ps_bin', $bin)->first();
-
+            // log::info($data);
+            // dd('stop');
+            $picklist = picklistShopping::with('getPicklistShoppingDetail')
+                ->where('id', $psid)
+                // ->where('ps_number', $wonbr)
+                // ->where('ps_wo_lot', $id)
+                // ->where('ps_part', $part)
+                // ->where('ps_lot', $lot)
+                // ->where('ps_warehouse', $wrh)
+                // ->where('ps_level', $level)
+                // ->where('ps_bin', $bin)
+                // ->where('ps_status', 'shopping')
+                ->first();
+            
             // dump($picklist);
             // log::info($picklist);
             if ($picklist) {
@@ -1614,7 +1657,7 @@ class APIPicklistShopping extends Controller
                 ], 200);
             } else {
                 DB::rollBack();
-                log::info("Update Qty Pick Failed for Picklist Item: " . $part);
+                log::info("Update2 Qty Pick Failed for Picklist Item: " . $part);
                 return response()->json([
                     'Status' => 'Error',
                     'Message' => "Update Qty Pick Failed for Picklist Item: " . $part
@@ -2031,15 +2074,18 @@ class APIPicklistShopping extends Controller
             $checkpicklistshoppingnew->where('ps_approver', $req->player);
         }
 
-        $checkpicklistshoppingnew->when($part != '', fn($query) => $query->where('ps_wo_part', $part));
-        $checkpicklistshoppingnew->when($batch != '', fn($query) => $query->where('ps_wo_batch', $batch));
+        $checkpicklistshoppingnew->when($part != '', fn($query) => $query->where('ps_wo_part', 'like', "%{$part}%"));
+        $checkpicklistshoppingnew->when($batch != '', fn($query) => $query->where('ps_wo_batch', 'like', "%{$batch}%"));
         $checkpicklistshopping = $checkpicklistshoppingnew->get();
         // dd($checkpicklistshopping, $req->all(),$wonbr,$statusreq);
         // dump($checkpicklistshopping);
+        
+        // dd($checkpicklistshopping);
         if ($checkpicklistshopping) {
 
             $currentWo = '';
             foreach ($checkpicklistshopping as $check) {
+                
                 $statusps = $check->ps_status;
                 $wonbrps = $check->ps_number;
                 $siteps = $check->ps_site ?? '2100';
@@ -2053,7 +2099,7 @@ class APIPicklistShopping extends Controller
                 $bin = $check->ps_bin ?? '';
                 $loc = $check->getPicklistShoppingDetail[0]->psd_loc ?? '';
 
-
+                
                 $xxinvdet = xxinvDet::with('itemMaster')->where('xxinv_part', $item)
                     ->where('xxinv_site', $site)
                     ->where('xxinv_lot', $lot)
@@ -2065,12 +2111,13 @@ class APIPicklistShopping extends Controller
                 } else {
                     $xxinvdet->where('xxinv_loc', $loc);
                 }
-
+                
 
                 // ->where('xxinv_qty_wrh','<>',null)
                 // ->where('xxinv_qty_wrh','>',0)
 
                 $xxinvdet = $xxinvdet->first();
+                // dump($xxinvdet);
 
 
                 $status = '';
@@ -2133,6 +2180,7 @@ class APIPicklistShopping extends Controller
                             'lot' => (string)$check->ps_lot ?? '',
                             'id' => (string)$check->ps_wo_lot ?? '',
                             'wrh' => (string)$xxinvdet->xxinv_wrh ?? '',
+                            'idps' => (string)$check->getPicklistShoppingDetail[0]->ps_id ?? '',
                             'level' => (string)$xxinvdet->xxinv_level ?? '',
                             'bin' => (string)$xxinvdet->xxinv_bin ?? '',
                             'dd' => (string)$xxinvdet->xxinv_due_date ?? '',
@@ -2155,9 +2203,11 @@ class APIPicklistShopping extends Controller
                             'site' => (string)$check->getPicklistShoppingDetail[0]->psd_site ?? '',
                             'woid' => (string)$check->ps_wo_lot,
                             'wopart' => (string)$check->ps_wo_part,
+                            'id' => (string)$check->id,
                             'detail' => $detail
                         ];
                     } else {
+                        
                         $locationlist[] =  [
                             // 'id' => (string)$value->t_id ?? '',
                             'wrh' => (string)$xxinvdet->xxinv_wrh ?? '',
@@ -2179,6 +2229,7 @@ class APIPicklistShopping extends Controller
                             'qtykemasan' => (string)$check->getPicklistShoppingDetail[0]->psd_qty_kemasan ?? '',
                             'lot' => (string)$check->ps_lot ?? '',
                             'id' => (string)$check->ps_wo_lot ?? '',
+                            'idps' => (string)$check->getPicklistShoppingDetail[0]->ps_id ?? '',
                             'wrh' => (string)$xxinvdet->xxinv_wrh ?? '',
                             'level' => (string)$xxinvdet->xxinv_level ?? '',
                             'bin' => (string)$xxinvdet->xxinv_bin ?? '',
@@ -2294,7 +2345,7 @@ class APIPicklistShopping extends Controller
                 // }
                 // }
             }
-            // dd($wonbrarray);
+            
             if (count($wonbrarray) > 0) {
 
 
@@ -2395,13 +2446,21 @@ class APIPicklistShopping extends Controller
                         $wrh = $location['wrh'];
                         $level = $location['level'];
                         $bin = $location['bin'];
-                        $picklistreceipt = PicklistShopping::where('ps_number', $wonbr)
-                            ->where('ps_part', $part)
-                            ->where('ps_lot', $lot)
-                            ->where('ps_wo_lot', $wolot)
-                            ->where('ps_warehouse', $wrh)
-                            ->where('ps_level', $level)
-                            ->where('ps_bin', $bin)
+                        $id = $data['id'];
+                        log::info($value['idps']);
+                        // log::info($data['detail']);
+                        // dd('stop');
+                        $idps = $value['idps'];
+                        $picklistreceipt = PicklistShopping::
+                            where('id', $idps)
+                            //  ->
+                            // where('ps_number', $wonbr)
+                            // ->where('ps_part', $part)
+                            // ->where('ps_lot', $lot)
+                            // ->where('ps_wo_lot', $wolot)
+                            // ->where('ps_warehouse', $wrh)
+                            // ->where('ps_level', $level)
+                            // ->where('ps_bin', $bin)
                             ->first();
 
                         if (!$picklistreceipt) {
@@ -2503,6 +2562,7 @@ class APIPicklistShopping extends Controller
         $wonbr = $req->input('wonbr');
         $loc = '';
         $id = [];
+        $statusupdatewip = false;
 
         // dd('stop');
         DB::beginTransaction();
@@ -2518,16 +2578,22 @@ class APIPicklistShopping extends Controller
                             $level = $location['level'];
                             $bin = $location['bin'];
                             $qtypick = $location['qtyloc'];
+                            // $id = $data['id'];
+                            // $id = [];
+                            $idps = $value['idps'];
+                            // log::info($value);
+                            
 
-
-
-                            $picklist = PicklistShopping::where('ps_number', $wonbr)
-                                ->where('ps_part', $part)
-                                ->where('ps_lot', $lot)
-                                ->where('ps_wo_lot', $woid)
-                                ->where('ps_warehouse', $wrh)
-                                ->where('ps_level', $level)
-                                ->where('ps_bin', $bin)
+                            $picklist = PicklistShopping::
+                                where('id', $idps)
+                                //  ->
+                                // where('ps_number', $wonbr)
+                                // ->where('ps_part', $part)
+                                // ->where('ps_lot', $lot)
+                                // ->where('ps_wo_lot', $woid)
+                                // ->where('ps_warehouse', $wrh)
+                                // ->where('ps_level', $level)
+                                // ->where('ps_bin', $bin)
                                 ->first();
                             // log::info($picklist);
                             if (!$picklist) {
@@ -2560,7 +2626,7 @@ class APIPicklistShopping extends Controller
                                         $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh + $qtytopick;
                                         $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh + ($qtytopick - $qtynegative);
                                         $xxinvdet->save();
-
+                                        
                                         $xxinvdetblt = xxinvDet::where('xxinv_part', $picklist->ps_part)
                                             ->where('xxinv_site', $site)
                                             ->where('xxinv_loc', '<>', 'WIP')
@@ -2583,8 +2649,11 @@ class APIPicklistShopping extends Controller
                                         }
                                     } else {
                                         $xxinvdet->xxinv_qty_wip = $xxinvdet->xxinv_qty_wip + $qtyreq;
-                                        $xxinvdet->xxinv_qty_pick = $xxinvdet->xxinv_qty_pick - $qtyreq;
+                                        $qtypicksisa = $xxinvdet->xxinv_qty_pick - $qtyreq;
+                                        $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh +  $qtypicksisa;
+                                        $xxinvdet->xxinv_qty_pick = 0;
                                         $xxinvdet->save();
+                                        $statusupdatewip = true;
                                     }
 
                                     $newTransactionHistory = new TransactionHistory();
@@ -2613,7 +2682,7 @@ class APIPicklistShopping extends Controller
                                     $xxinvdet->xxinv_qty_wip = $xxinvdet->xxinv_qty_wip + $xxinvdet->xxinv_qty_pick;
                                     // $xxinvdet->xxinv_qty_pick = 0;
                                     $xxinvdet->save();
-
+                                   
                                     $newTransactionHistory = new TransactionHistory();
                                     $newTransactionHistory->tr_nbr = $wonbr;
                                     $newTransactionHistory->tr_order = $wonbr;
@@ -2642,11 +2711,17 @@ class APIPicklistShopping extends Controller
                 }
                 $qtytotal = 0;
                 $currentpart = '';
+                
                 foreach ($id as $idone) {
 
                     $xxinvdetcheck = xxinvDet::where('id', $idone)->first();
-                    // DB::rollBack();
-
+                //     $xxinvdetcheck2 = xxinvDet::where('id', 11935)->first();
+                //     // DB::rollBack();
+                //     log::info($xxinvdetcheck);
+                //     log::info($xxinvdetcheck2);
+                // DB::rollBack();
+                // dd('stop');
+                    
                     if ($xxinvdetcheck->xxinv_qty_wip > 0) {
                         if ($currentpart != $xxinvdetcheck->xxinv_part || $currentpart == '') {
                             $currentpart = $xxinvdetcheck->xxinv_part;
@@ -2694,7 +2769,10 @@ class APIPicklistShopping extends Controller
                             $newxxinvwip->xxinv_qty_wrh = $qtysisacheck;
                             $newxxinvwip->xxinv_wrh = $xxinvdetcheck->xxinv_wrh;
                             $newxxinvwip->xxinv_qtyoh = $xxinvdetcheck->xxinv_qty_wip;
-                            $newxxinvwip->xxinv_qty_wip = $newxxinvwip->xxinv_qty_wip + $qtyinput;
+                           
+                                $newxxinvwip->xxinv_qty_wip = $newxxinvwip->xxinv_qty_wip + $qtyinput;
+                            
+                            
 
                             $newxxinvwip->save();
 
@@ -2731,7 +2809,9 @@ class APIPicklistShopping extends Controller
                         } else {
                             $xxinvdetwipcheck->xxinv_qtyoh = $xxinvdetwipcheck->xxinv_qtyoh + $xxinvdetcheck->xxinv_qty_wip;
                             $xxinvdetwipcheck->xxinv_qty_wrh = $xxinvdetwipcheck->xxinv_qty_wrh + $qtysisacheck;
-                            $xxinvdetwipcheck->xxinv_qty_wip = $xxinvdetwipcheck->xxinv_qty_wip +  $qtyinput;
+                             if($statusupdatewip === false){
+                                $xxinvdetwipcheck->xxinv_qty_wip = $xxinvdetwipcheck->xxinv_qty_wip +  $qtyinput;
+                             }
                             $xxinvdetwipcheck->save();
 
 
@@ -2794,14 +2874,20 @@ class APIPicklistShopping extends Controller
                             $level = $location['level'];
                             $bin = $location['bin'];
                             $qtypick = $location['qtyloc'];
-
-                            $picklist = PicklistShopping::where('ps_number', $wonbr)
-                                ->where('ps_part', $part)
-                                ->where('ps_lot', $lot)
-                                ->where('ps_warehouse', $wrh)
-                                ->where('ps_level', $level)
-                                ->where('ps_bin', $bin)
+                            $id = $data['id'];
+                            $idps = $value['idps'];
+                            // log::info($value['idps']);
+                            // dd('stop');
+                            $picklist = PicklistShopping::
+                                where('id', $idps)
+                                // where('ps_number', $wonbr)
+                                // ->where('ps_part', $part)
+                                // ->where('ps_lot', $lot)
+                                // ->where('ps_warehouse', $wrh)
+                                // ->where('ps_level', $level)
+                                // ->where('ps_bin', $bin)
                                 ->first();
+
                             if (!$picklist) {
                                 return response()->json([
                                     'Status' => 'Error',
@@ -2854,6 +2940,15 @@ class APIPicklistShopping extends Controller
             }
             // DB::rollBack();
             // dd('stop');
+            // $xxinvdetcek =  xxinvDet::where('xxinv_part', $partcheck)
+            //                 ->where('xxinv_lot', $lotcheck)
+            //                 ->where('xxinv_site', $sitecheck)
+            //                 ->where('xxinv_loc', 'WIP')
+            //                 ->where('xxinv_wrh', $warehousecheck)
+            //                 ->first();
+            //                 log::info($xxinvdetcek);
+            //                 DB::rollBack();
+            //                 dd('stop');
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
@@ -3353,9 +3448,9 @@ class APIPicklistShopping extends Controller
                                 ->where('xxinv_wrh', $wrh)
                                 ->where('xxinv_level', $level)
                                 ->where('xxinv_bin', $bin)
-                                ->where('xxinv_loc','<>','WIP')
+                                ->where('xxinv_loc', '<>', 'WIP')
                                 ->first();
-                                $oldloc = $picklist->xxinv_loc;
+                            $oldloc = $picklist->xxinv_loc;
                             // $picklist = PicklistShopping::
                             //     // where('ps_number', $wonbr)
                             //     where('ps_part', $wodpart)
@@ -3398,12 +3493,21 @@ class APIPicklistShopping extends Controller
                                 ->first();
 
                             if ($xxinvdet) {
+                                $qtywip = $xxinvdet->xxinv_qty_wip;
+                                // $newqty = $qtyissue;
+                                $newqtyissue = $qtyissue;
 
-                                $newqty = $xxinvdet->xxinvdet_qty_wip - $qty;
+                                if($qtywip != 0 && $qtywip != null && $qtyissue > $qtywip){
+                                    $newqtyissue = $newqtyissue - $qtywip; 
+                                }
+                                else{
+                                    $qtywip = $qtyissue;
+                                }
+                                // $newqty = $xxinvdet->xxinvdet_qty_wip - $qty;
 
                                 $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh - $qtyissue;
-                                $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh - $qtyissue;
-                                $xxinvdet->xxinv_qty_wip = $xxinvdet->xxinv_qty_wip - $qtyissue;
+                                $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh - $newqtyissue;
+                                $xxinvdet->xxinv_qty_wip = $xxinvdet->xxinv_qty_wip - $qtywip;
                                 $xxinvdet->save();
 
                                 $otherxxinvdet =
@@ -3445,7 +3549,9 @@ class APIPicklistShopping extends Controller
                         }
 
                         // }
-
+                        // log::info($xxinvdet);
+                        // DB::rollBack();
+                        // dd('stop');
                         $qxtendWoIssue = (new QxtendServices())->qxWorkOrderComponentIssue($wonbr,  $woid, $effdate, $wodpart, $qtyissue, $site, $oldloc, $currentlot, $ref);
                         // $effdata =
                         // $qxtendWoIssue = [true, ''];
@@ -3493,7 +3599,15 @@ class APIPicklistShopping extends Controller
     }
     public function getApproverList(Request $req)
     {
-        $user = User::with('getRole')->select('username')->whereRelation('getRole', 'role_android_acc', 'like', '%AP02%')->orderBy('username', 'asc')->get();
+
+        $user = User::with('getRole')->select('username', 'name')
+            ->whereRelation('getRole', 'role_android_acc', 'like', '%AP02%');
+        if ($req->has('search') && !empty($req->search)) {
+            $user = $user->where('username', 'like', '%' . $req->search . '%')
+                ->orWhere('name', 'like', '%' . $req->search . '%');
+        }
+        $user = $user
+            ->orderBy('username', 'asc')->get();
         return response()->json(
             [
                 'DataWSA' => $user
@@ -3536,8 +3650,8 @@ class APIPicklistShopping extends Controller
 
         $checkpicklistshopping = PicklistShopping::with('getPicklistShoppingDetail')->where('ps_status', $statusreq)
             // ->where('ps_approver', $req->player)
-            ->when($part != '', fn($query) => $query->where('ps_wo_part', $part))
-            ->when($batch != '', fn($query) => $query->where('ps_wo_batch', $batch))
+            ->when($part != '', fn($query) => $query->where('ps_wo_part', 'like', "%{$part}%"))
+            ->when($batch != '', fn($query) => $query->where('ps_wo_batch', 'like', "%{$batch}%"))
             ->get();
         // dd($checkpicklistshopping, $req->all(),$wonbr,$statusreq);
         // dump($checkpicklistshopping);
@@ -3578,7 +3692,7 @@ class APIPicklistShopping extends Controller
                 $locationlist = [];
 
 
-                if ($xxinvdet) {
+                if ($check->ps_lot && count($check->getPicklistShoppingDetail) > 0) {
 
 
                     if (

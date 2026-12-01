@@ -54,9 +54,14 @@ class APIOtherShipmentScheduleController extends Controller
                 'xxinv_det.xxinv_part',
                 'xxinv_det.xxinv_site',
                 'item_master.im_item_desc',
-                'item_master.im_item_um'
+                'item_master.im_item_um',
+                
             )
+            ->where('xxinv_loc','<>','REJECT')
+            ->where('xxinv_loc','<>','WIP')
+             ->where('xxinv_qtyoh', '>', 0) 
             ->groupBy(
+                
                 'xxinv_det.xxinv_part',
                 'xxinv_det.xxinv_site',
                 'item_master.im_item_desc',
@@ -82,12 +87,45 @@ class APIOtherShipmentScheduleController extends Controller
         ], 200);
     }
 
+    public function getLocationByPart2(Request $request)
+    {
+       $items = xxinvDet::where('xxinv_part', $request->search)
+    ->where('xxinv_qtyoh', '>=', 0)
+    ->where('xxinv_loc', '!=', 'QC-QRT')
+    ->where('xxinv_loc', '!=', 'WH-QRT')
+        ->where('xxinv_loc', '!=', 'WIP')
+    ->where('xxinv_loc', '!=', 'REJECT')
+    ->get();
+
+        $inventoryData = $items->map(function ($item) {
+            return [
+                't_inv_part' => $item->xxinv_part,
+                't_inv_loc' => $item->xxinv_loc,
+                't_inv_lot' => $item->xxinv_lot,
+                't_inv_bin' => $item->xxinv_bin,
+                't_inv_level' => $item->xxinv_level,
+                't_inv_site' => $item->xxinv_site,
+                't_inv_wrh' => $item->xxinv_wrh,
+                't_inv_qtyoh' => $item->xxinv_qty_wrh,
+                't_inv_uom' => 'null', // atau ambil dari tabel Item jika diperlukan
+            ];
+        });
+
+        return response()->json([
+            'inventoryData' => $inventoryData,
+        ]);
+    }
     public function getLocationByPart(Request $request)
     {
        $items = xxinvDet::where('xxinv_part', $request->search)
     ->where('xxinv_qtyoh', '>=', 0)
     ->where('xxinv_loc', '!=', 'QC-QRT')
     ->where('xxinv_loc', '!=', 'WH-QRT')
+        ->where('xxinv_loc', '!=', 'WIP')
+    ->where('xxinv_loc', '!=', 'REJECT')
+    ->groupBy('xxinv_lot')
+    ->select('xxinv_lot')
+    ->orderBy('xxinv_lot')
     ->get();
 
         $inventoryData = $items->map(function ($item) {

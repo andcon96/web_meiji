@@ -50,8 +50,8 @@ class APIPengembalian extends Controller
                 $records = xxinvDet::join('item_master', 'item_master.im_item_part', '=', 'xxinv_det.xxinv_part')
                     ->where('xxinv_domain', $inpdomain)
                     ->where('xxinv_loc', 'QC-QRT')
-                    ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
-                    ->when($lot !== '', fn($query) => $query->where('xxinv_lot', $lot))
+                    ->when($item !== '', fn($query) => $query->where('xxinv_part', 'like', '%' . $item . '%'))
+                    ->when($lot !== '', fn($query) => $query->where('xxinv_lot', 'like', '%' . $lot . '%'))
                     ->where('xxinv_qty_smp', '>', 0)
                     ->select([
                         'xxinv_domain  as inv_domain',
@@ -68,11 +68,23 @@ class APIPengembalian extends Controller
                     ->get()
                     ->values();
                 if ($records->isEmpty()) {
-                    return response()->json([
-                        'Status' => 'Error',
-                        'Message' => "No Data Available"
-                    ], 422);
+                    return response()->json([]);
                 } else {
+                    foreach ($records as $record) {
+                        $checkrecord = xxinvDetApproval::where('xxinv_domain', $inpdomain)
+                            // ->where('xxinv_locto', 'QC-QRT')
+                            ->where('xxinv_part', $record->inv_part)
+                            ->where('xxinv_lot', $record->inv_lot)
+                            ->where('xxinv_wrhto', $record->inv_wh)
+                            ->where('xxinv_levelto', $record->inv_level)
+                            ->where('xxinv_binto', $record->inv_bin)
+                            ->where('xxinv_status', '=', 'Waiting')
+                            ->exists();
+
+                        if (!$checkrecord) {
+                            $filteredRecords[] = $record;
+                        }
+                    }
                     return response()->json(
                         [
                             'DataWSA' => $records
@@ -100,11 +112,12 @@ class APIPengembalian extends Controller
                 // return response()->json($wsaData[1]);
             }
         } else {
+            $filteredRecords = [];
             $records = xxinvDet::join('item_master', 'item_master.im_item_part', '=', 'xxinv_det.xxinv_part')
                 ->where('xxinv_domain', $inpdomain)
                 ->where('xxinv_loc', 'QC-QRT')
-                ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
-                ->when($lot !== '', fn($query) => $query->where('xxinv_lot', $lot))
+                ->when($item !== '', fn($query) => $query->where('xxinv_part', 'like', '%' . $item . '%'))
+                ->when($lot !== '', fn($query) => $query->where('xxinv_lot', 'like', '%' . $lot . '%'))
                 ->where('xxinv_qty_smp', '>', 0)
                 ->select([
                     'xxinv_domain as inv_domain',
@@ -118,21 +131,44 @@ class APIPengembalian extends Controller
                 ])
                 ->orderBy('xxinv_part')
                 ->get()
-                ->unique('inv_part') // first row per xxinv_part, same as FIRST-OF
+                ->unique('inv_part')
                 ->values();
 
             if ($records->isEmpty()) {
-                return response()->json([
-                    'Status' => 'Error',
-                    'Message' => "No Data Available"
-                ], 422);
+                return response()->json([]);
             } else {
+                foreach ($records as $record) {
+                    $checkrecord = xxinvDetApproval::where('xxinv_domain', $inpdomain)
+                        // ->where('xxinv_locto', 'QC-QRT')
+                        ->where('xxinv_part', $record->inv_part)
+                        ->where('xxinv_lot', $record->inv_lot)
+                        ->where('xxinv_wrhto', $record->inv_wh)
+                        ->where('xxinv_levelto', $record->inv_level)
+                        ->where('xxinv_binto', $record->inv_bin)
+                        ->where('xxinv_status', '=', 'Waiting')
+                        ->exists();
+
+                    if (!$checkrecord) {
+                        $filteredRecords[] = $record;
+                    }
+                }
+
+                // $parts = $records->pluck('inv_part');
+
+                // $checkrecord = xxinvDetApproval::where('xxinv_domain', $inpdomain)
+                //     ->where('xxinv_loc', 'QC-QRT')
+                //     ->whereIn('xxinv_part', $parts)
+                //     ->where('xxinv_status', '!=', 'Waiting')
+                //     ->exists();
+
+                // if ($checkrecord) {
                 return response()->json(
                     [
-                        'DataWSA' => $records
+                        'DataWSA' => $filteredRecords
                     ],
                     200
                 );
+                // }
             }
             // $wsaData = (new WSAServices())->wsaGetSamplingData($item,  $lot, 'SAMPLING');
             // if ($wsaData[0] == 'false') {
@@ -320,7 +356,7 @@ class APIPengembalian extends Controller
         $records = xxinvDet::where('xxinv_domain', $inpdomain)
             ->where('xxinv_loc', 'QC-QRT')
             ->where('xxinv_part', $item)
-            ->when($lot !== '', fn($query) => $query->where('xxinv_lot', $lot))
+            ->when($lot !== '', fn($query) => $query->where('xxinv_lot', 'like', '%' . $lot . '%'))
             ->where('xxinv_qty_smp', '>', 0)
             ->select([
                 'xxinv_domain as inv_domain',
@@ -460,33 +496,42 @@ class APIPengembalian extends Controller
     {
         $domain = Domain::first();
         $inpdomain = $domain->domain ?? '';
+        $search = $req->search ?? '';
         $records = xxinvDetApproval::join('item_master', 'item_master.im_item_part',  'xxinv_det_approval.xxinv_part')
             ->where('xxinv_domain', $inpdomain)
-            ->where('xxinv_status', 'Waiting')
-            // ->where('xxinv_approver', auth()->user()->username ?? '')
-            ->select([
-                'xxinv_status as status',
-                'xxinv_domain  as inv_domain',
-                'xxinv_part    as inv_part',
-                'xxinv_lot     as inv_lot',
-                'xxinv_wrhfrom     as inv_whfrom',
-                'xxinv_levelfrom   as inv_levelfrom',
-                'xxinv_binfrom     as inv_binfrom',
-                'xxinv_sitefrom    as inv_sitefrom',
-                'xxinv_locfrom    as inv_locfrom',
-                'xxinv_locto    as inv_locto',
-                'xxinv_wrhto     as inv_whto',
-                'xxinv_levelto   as inv_levelto',
-                'xxinv_binto     as inv_binto',
-                'xxinv_siteto    as inv_siteto',
-                'xxinv_locto    as inv_locto',
-                'xxinv_qtyoh   as inv_qtyoh',
-                'xxinv_qty_smp as inv_qtysmp',
-                'xxinv_qty_pick as inv_qtypick',
-                'xxinv_det_approval.id as id',
-                'item_master.im_item_um as inv_um',
-                'xxinv_det_approval.updated_at as updated_at'
-            ])
+            ->where('xxinv_status', 'Waiting');
+        if ($search != '') {
+
+            $records = $records->where(function ($query) use ($search) {
+                $query->where('xxinv_part', 'like', "%{$search}%")
+                    ->orWhere('xxinv_lot', 'like', "%{$search}%");
+            });
+        }
+
+        // ->where('xxinv_approver', auth()->user()->username ?? '')
+        $records = $records->select([
+            'xxinv_status as status',
+            'xxinv_domain  as inv_domain',
+            'xxinv_part    as inv_part',
+            'xxinv_lot     as inv_lot',
+            'xxinv_wrhfrom     as inv_whfrom',
+            'xxinv_levelfrom   as inv_levelfrom',
+            'xxinv_binfrom     as inv_binfrom',
+            'xxinv_sitefrom    as inv_sitefrom',
+            'xxinv_locfrom    as inv_locfrom',
+            'xxinv_locto    as inv_locto',
+            'xxinv_wrhto     as inv_whto',
+            'xxinv_levelto   as inv_levelto',
+            'xxinv_binto     as inv_binto',
+            'xxinv_siteto    as inv_siteto',
+            'xxinv_locto    as inv_locto',
+            'xxinv_qtyoh   as inv_qtyoh',
+            'xxinv_qty_smp as inv_qtysmp',
+            'xxinv_qty_pick as inv_qtypick',
+            'xxinv_det_approval.id as id',
+            'item_master.im_item_um as inv_um',
+            'xxinv_det_approval.updated_at as updated_at'
+        ])
             ->orderBy('xxinv_det_approval.updated_at')
             ->get()
             ->values();
@@ -536,10 +581,10 @@ class APIPengembalian extends Controller
                         ->where('xxinv_level', $xxinvApproval->xxinv_levelfrom)
                         ->where('xxinv_bin', $xxinvApproval->xxinv_binfrom)
                         ->first();
-                        $qtysend = $xxinvApproval->xxinv_qty_smp - $qty;
-                        log::info($qtysend);
-                        log::info($xxinvApproval->xxinv_qty_smp);
-                        log::info($qty);
+                    $qtysend = $xxinvApproval->xxinv_qty_smp - $qty;
+                    log::info($qtysend);
+                    log::info($xxinvApproval->xxinv_qty_smp);
+                    log::info($qty);
                     $wsaData = (new WSAServices())->wsaConfirmSampling($item, $lot, 'QC-QRT', $qtysend, $siteto);
                     $xxinvDet->xxinv_qty_wrh = floatval($xxinvDet->xxinv_qty_wrh) + $qty;
                     $xxinvDet->xxinv_qty_smp = floatval($xxinvDet->xxinv_qty_smp) - $qty;
@@ -592,7 +637,7 @@ class APIPengembalian extends Controller
             } else if ($status == 'reject') {
                 $xxinvApproval = xxinvDetApproval::where('id', $id)->where('xxinv_status', 'Waiting')->first();
                 if ($xxinvApproval) {
-                 
+
                     $user = Auth::user()->name;
                     $item = $xxinvApproval->xxinv_part;
                     $lot = $xxinvApproval->xxinv_lot;
@@ -603,7 +648,7 @@ class APIPengembalian extends Controller
                     $binfrom = $xxinvApproval->xxinv_binfrom;
                     $qty = $xxinvApproval->xxinv_qty_pick;
 
-                    
+
                     // $xxinvApproval->xxinv_status = 'Rejected';
                     // $xxinvApproval->save();
                     $xxinvDet = xxinvDet::where('xxinv_domain', $inpdomain)

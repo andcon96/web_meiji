@@ -47,12 +47,12 @@ class APIOtherShipmentPreparationController extends Controller
     public function getoth(Request $request)
     {
 
-  
+
         $data = OtherShipmentScheduleMstr::where(
             'ossm_number',
             $request->oth
         )->first();
-  //dd($data);
+        //dd($data);
         if ($data->count() > 0) {
             return response()->json(
                 [
@@ -107,7 +107,7 @@ class APIOtherShipmentPreparationController extends Controller
                 }
             }
         }
-
+        log::info('listOtherShipmentSchedule');
         return response()->json(
             [
                 'listOtherShipmentSchedule' => $listOtherShipmentSchedule,
@@ -124,7 +124,9 @@ class APIOtherShipmentPreparationController extends Controller
         $otherShipmentPreparation = $request->otherScheduleDetail;
 
         $activeConnection = qxwsa::first();
-
+        log::info($otherShipmentPreparation);
+        // dd($otherShipmentPreparation);
+        
         $otherShipmentPreparationService = new OtherShipmentPreparationServices();
         $saveData = $otherShipmentPreparationService->saveOtherShipmentPreparation($approver, $idOssm, $otherShipmentPreparation, $activeConnection);
 
@@ -242,7 +244,7 @@ class APIOtherShipmentPreparationController extends Controller
         $shipmentPreparation = OtherShipmentPreparationMstr::with([
             'getOtherShipmentPreparationDet.getOtherShipmentScheduleLocation.getOtherShipmentScheduleDet.getOtherShipmentScheduleMaster',
         ])->find($id);
-
+        dd($shipmentPreparation);
         if (! $shipmentPreparation) {
             return response()->json(
                 [
@@ -346,5 +348,55 @@ class APIOtherShipmentPreparationController extends Controller
         $data = $data->where('ospa_status', 'Waiting for confirmation')->orderBy('created_at', 'desc')->paginate(10);
 
         return GeneralResources::collection($data);
+    }
+    public function getPreparationLocation(Request $request)
+    {
+        $part = $request->search;
+        $number = $request->shipnbr;
+        $lot = $request->lot;
+        $id = $request->id;
+        // $status = 'New';
+        $othertransaction = OtherShipmentScheduleMstr::with(['getOtherShipmentScheduleDetail' => function ($query) use ($part, $lot,$id) {
+            $query->where('ossd_part', $part);
+            $query->where('id', $id);
+        }])
+            ->where('ossm_number', $number)
+            // ->where('ossm_status',$status)
+            ->first();
+            // dd($othertransaction);
+         $lotlist = $othertransaction->getOtherShipmentScheduleDetail->pluck('ossd_lot');
+        // $lotlist = [];
+        // foreach ($othertransaction->getOtherShipmentScheduleDetail as $detail) {
+            
+        //         $lotlist[] = $detail->ossd_lot;
+            
+        // }
+       
+        $items = xxinvDet::where('xxinv_part', $part)
+        ->where('xxinv_lot', $lotlist)
+            ->where('xxinv_qtyoh', '>=', 0)
+            ->where('xxinv_loc', '!=', 'QC-QRT')
+            ->where('xxinv_loc', '!=', 'WH-QRT')
+            ->where('xxinv_loc', '!=', 'WIP')
+            ->where('xxinv_loc', '!=', 'REJECT')
+            ->get();
+
+        $inventoryData = $items->map(function ($item) {
+            return [
+                't_inv_part' => $item->xxinv_part,
+                't_inv_loc' => $item->xxinv_loc,
+                't_inv_lot' => $item->xxinv_lot,
+                't_inv_bin' => $item->xxinv_bin,
+                't_inv_level' => $item->xxinv_level,
+                't_inv_site' => $item->xxinv_site,
+                't_inv_wrh' => $item->xxinv_wrh,
+                't_inv_qtyoh' => $item->xxinv_qty_wrh,
+                't_inv_uom' => 'null', // atau ambil dari tabel Item jika diperlukan
+            ];
+        });
+
+        return response()->json([
+            'inventoryData' => $inventoryData,
+        ]);
     }
 }

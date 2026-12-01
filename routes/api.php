@@ -8,6 +8,7 @@ use App\Http\Controllers\API\APIPicklistShopping;
 use App\Http\Controllers\API\APIPurchaseOrderApprovalController;
 use App\Http\Controllers\API\APIPurchaseOrderController;
 use App\Http\Controllers\API\APIPurchaseOrderRecheckController;
+use App\Http\Controllers\API\APIPurchaseOrderReturnController;
 use App\Http\Controllers\API\APIQualityInfoController;
 use App\Http\Controllers\API\APISampling;
 use App\Http\Controllers\API\ApiSIngelTransferLot;
@@ -66,6 +67,13 @@ Route::middleware(['auth:api', 'token.api'])->group(function () {
     Route::post('submitRecheckReceipt', [APIPurchaseOrderRecheckController::class, 'saveReceiptRecheck']);
     Route::post('validateRecheck', [APIPurchaseOrderRecheckController::class, 'validateRecheck']);
     Route::post('getDuplicateKeys', [APIPurchaseOrderRecheckController::class, 'getDuplicateKeys']);
+
+    // PO Return
+    Route::get('getDatapoReturn', [APIPurchaseOrderReturnController::class, 'index']);
+    Route::post('checkWarehouse', [APIPurchaseOrderReturnController::class, 'checkWarehouse']);
+    Route::post('submitReturReceipt', [APIPurchaseOrderReturnController::class, 'saveReceiptReturn']);
+    Route::post('validateReturn', [APIPurchaseOrderReturnController::class, 'validateReturn']);
+    Route::post('getDuplicateKeys', [APIPurchaseOrderReturnController::class, 'getDuplicateKeys']);
 
     // PO Approval
     Route::get('getPoApproval', [APIPurchaseOrderApprovalController::class, 'getPoApproval']);
@@ -136,7 +144,7 @@ Route::middleware(['auth:api', 'token.api'])->group(function () {
     Route::post('/shipmentscheduleapprove', [APIShipmentScheduleController::class, 'approve']);
     Route::post('/shipmentschedulereject', [APIShipmentScheduleController::class, 'reject']);
     Route::get('getShipmentScheduleApprovalList', [APIShipmentScheduleController::class, 'getShipmentScheduleApprovalList']);
-Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'deleteDraftShipment']); 
+    Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'deleteDraftShipment']);
     Route::post('editShipmentSchedule/{id}', [APIShipmentScheduleController::class, 'update']);
     // Packing Replenishment
     Route::get('getPackingReplenishment', [APIPackingReplenishmentController::class, 'index']);
@@ -168,6 +176,7 @@ Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'dele
     Route::get('/getItemOT', [APIOtherShipmentScheduleController::class, 'getItemOT']);
     Route::get('/getSiteOT', [APIOtherShipmentScheduleController::class, 'getSiteOT']);
     Route::post('/getLocationByPart', [APIOtherShipmentScheduleController::class, 'getLocationByPart']);
+
     Route::post('/saveOtherShipmentSchedule', [APIOtherShipmentScheduleController::class, 'store']);
     Route::post('deleteOtherShipmentSchedule', [APIOtherShipmentScheduleController::class, 'delete']);
     Route::get('editOtherShipmentSchedule/{id}', [APIOtherShipmentScheduleController::class, 'edit']);
@@ -177,7 +186,9 @@ Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'dele
     Route::get('/getoth', [APIOtherShipmentPreparationController::class, 'getoth']);
     Route::get('getOtherShipmentPreparation', [APIOtherShipmentPreparationController::class, 'index']);
     Route::get('listOtherShipmentSchedule', [APIOtherShipmentPreparationController::class, 'listOtherShipmentSchedule']);
+    Route::post('/getPreparationLocation', [APIOtherShipmentPreparationController::class, 'getPreparationLocation']);
     Route::post('saveOtherShipmentPreparation', [APIOtherShipmentPreparationController::class, 'store']);
+
     Route::get('approverListShipmentPreparation', [APIOtherShipmentPreparationController::class, 'approverListShipmentPreparation']);
     Route::post('rejectOtherShipmentPreparation', [APIOtherShipmentPreparationController::class, 'rejectShipmentPreparation']);
     Route::post('approveOtherShipmentPreparation', [APIOtherShipmentPreparationController::class, 'approveShipmentPreparation']);
@@ -254,6 +265,8 @@ Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'dele
 
     // Inventory WMS
     Route::get('/getInvWms', [APIController::class, 'getInvWms']);
+    Route::post('getLotInventory', [APIController::class, 'getLotInventory']);
+    Route::post('getItemInventory', [APIController::class, 'getItemInventory']);
 
     // getum
     Route::get('/getUm', [APIController::class, 'getUm']);
@@ -335,7 +348,7 @@ Route::post('/deleteDraftShipment', [APIShipmentScheduleController::class, 'dele
     Route::get('getDetailInventoryByWarehouse', [APIDashboard::class, 'getDetailInventoryByWarehouse']);
     Route::get('getDetailInventoryByStatus', [APIDashboard::class, 'getDetailInventoryByStatus']);
     Route::get('getWarehouseData', [APIDashboard::class, 'getWarehouseData']);
-     Route::get('getWarehouseDetailData', [APIDashboard::class, 'getWarehouseDetailData']);
+    Route::get('getWarehouseDetailData', [APIDashboard::class, 'getWarehouseDetailData']);
 
     Route::get('getInventoryByStatus', [APIDashboard::class, 'getInventoryByStatus']);
     Route::get('getInventoryByExpDate', [APIDashboard::class, 'getInventoryByExpDate']);

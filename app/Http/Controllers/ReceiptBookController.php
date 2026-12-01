@@ -20,7 +20,7 @@ class ReceiptBookController extends Controller
                 ->orWhereRelation('getMaster', 'rm_rn_number', $request->search);
         }
 
-        $data = $data->get();
+        $data = $data->orderBy('rd_nomor_buku','desc')->get();
 
         return view('printBook.index', compact('data', 'menuMaster'));
     }

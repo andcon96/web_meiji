@@ -113,7 +113,7 @@ class WSAServices
             '</meiji_last_batch>' .
             '</Body>' .
             '</Envelope>';
-
+        
         $curlOptions = [
             CURLOPT_URL => $qxUrl,
             CURLOPT_CONNECTTIMEOUT => $timeout,        // in seconds, 0 = unlimited / wait indefinitely.
@@ -169,7 +169,9 @@ class WSAServices
             $dataBatchInventory->where('xxinv_lot', 'like', $batch);
         }
         $dataInventory = $dataBatchInventory->groupBy('xxinv_lot')->orderBy('xxinv_lot', 'desc')->select('xxinv_lot')->get();
-
+        if(count($dataInventory) > 0){
+            $qdocResult = 'true';
+        }
         // foreach ($dataBatchWeb as $datas) {
         //     if ($batch === '' || Str::contains(Str::lower($datas->rd_batch), Str::lower($batch))) {
         //         $dataloop[] = (object) [
@@ -1957,9 +1959,9 @@ class WSAServices
         $xmlResp->registerXPathNamespace('ns1', $wsa->wsa_path);
 
         $dataloop = $xmlResp->xpath('//ns1:tempRow');
-
+        // dd($qdocRequest,$qdocResponse,$dataloop);
         $qdocResult = (string) $xmlResp->xpath('//ns1:outOK')[0];
-
+        // dd($qdocResult, $dataloop);
         return [
             $qdocResult,
             $dataloop,

@@ -42,7 +42,7 @@ class APISampling extends Controller
         $item = $req->item ?? '';
         $lot = $req->lot ?? '';
         $search = $req->query('search') ?? '';
-        // dd('a');
+        
         $domain = Domain::first();
         $domainCode = $domain->domain ?? '';
         if ($lot != '') {
@@ -51,8 +51,17 @@ class APISampling extends Controller
                 ->where('xxinv_domain', $domainCode)
                     
                     ->where('xxinv_loc', 'QC-QRT')
-                    ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
-                    ->when($lot !== '', fn($query) => $query->where('xxinv_lot', $lot))
+                    ->when($item !== '', fn($query) => $query->where('xxinv_part','like', '%' . $item . '%'))
+                    ->when($lot !== '', fn($query) => $query->where('xxinv_lot', 'like', '%' . $lot . '%'));
+                    if($search !== '' && $search !== 'null'){
+                    
+                    $xxinvdet->where(function ($query) use ($search) {
+                        $query->where('xxinv_level', 'LIKE', '%' . $search . '%')
+                            ->orWhere('xxinv_bin', 'LIKE', '%' . $search . '%');
+                           
+                    });
+                }
+                $xxinvdet = $xxinvdet
                     
                     ->select([
                         'xxinv_domain  as inv_domain',
@@ -69,10 +78,12 @@ class APISampling extends Controller
                     ->get()
                     ->values();
                 if ($xxinvdet->isEmpty()) {
-                    return response()->json([
-                        'Status' => 'Error',
-                        'Message' => "No Data Available"
-                    ], 422);
+                    return response()->json(
+                        [
+                           
+                        ],
+                        200
+                    );
                 } else {
                     return response()->json(
                         [
@@ -105,7 +116,16 @@ class APISampling extends Controller
             $xxinvdet = xxinvDet::join('item_master', 'item_master.im_item_part',  'xxinv_det.xxinv_part')
             ->where('xxinv_domain', $domainCode)
                 ->where('xxinv_loc', 'QC-QRT')
-                ->when($item !== '', fn($query) => $query->where('xxinv_part', $item))
+                ->when($item !== '', fn($query) => $query->where('xxinv_part', 'like', '%' . $item . '%'));
+                if($search !== '' && $search !== 'null'){
+                    
+                    $xxinvdet->where(function ($query) use ($search) {
+                        $query->where('xxinv_level', 'LIKE', '%' . $search . '%')
+                            ->orWhere('xxinv_bin', 'LIKE', '%' . $search . '%');
+                           
+                    });
+                }
+                $xxinvdet = $xxinvdet
                 ->select([
                     'xxinv_domain as inv_domain',
                     'xxinv_part   as inv_part',
@@ -121,10 +141,15 @@ class APISampling extends Controller
                 ->unique('inv_part') // first row per part, same as FIRST-OF
                 ->values();
             if ($xxinvdet->isEmpty()) {
-                return response()->json([
-                    'Status' => 'Error',
-                    'Message' => "No Data Available"
-                ], 422);
+                 return response()->json(
+                    [
+                  
+                    ]
+                );
+                // return response()->json([
+                //     'Status' => 'Error',
+                //     'Message' => "No Data Available"
+                // ], 422);
             } else {
                 return response()->json(
                     [

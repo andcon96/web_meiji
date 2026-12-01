@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\API\ShipmentSchedule\ShipmentScheduleLoc;
 use App\Models\API\ShipmentSchedule\ShipmentScheduleDet;
+use App\Models\API\ShipmentSchedule\ShipmentScheduleApproval;
 
 class ShipmentScheduleMstr extends Model
 {
@@ -17,6 +18,10 @@ class ShipmentScheduleMstr extends Model
     public function getShipmentScheduleDetail()
     {
         return $this->hasMany(ShipmentScheduleDet::class, 'ssm_id', 'id');
+    }
+        public function getShipmentScheduleApproval()
+    {
+        return $this->hasMany(ShipmentScheduleApproval::class, 'ssm_id', 'id');
     }
 
 

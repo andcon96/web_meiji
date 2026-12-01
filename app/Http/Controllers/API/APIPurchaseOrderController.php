@@ -33,14 +33,48 @@ class APIPurchaseOrderController extends Controller
 {
     public function index(Request $req)
     {
+
+        $search = '%' . $req->search . '%';
+        $isreceiptDetail = ReceiptDetail::query()
+            ->where('rd_nama_barang', 'LIKE', $search)
+            ->orWhere('rd_nomor_buku', 'LIKE', $search)
+            ->exists();
+        $isreceiptMaster = ReceiptMaster::query()
+            ->where('rm_rn_number', 'LIKE', $search)
+            ->exists();
+
+            $receiptMasterid = ReceiptMaster::query()
+            ->where('rm_rn_number', 'LIKE', $search)
+            ->pluck('id')
+            ->toArray();
+
+
         $data = PurchaseOrderMaster::query()->with([
             'getDetail',
-            'getReceipt' => function ($query) {
+            'getReceipt' => function ($query) use ($req, $search, $isreceiptMaster, $isreceiptDetail) {
                 $query->orderBy('created_at', 'desc'); // order receipts
+                if ($req->search && $isreceiptMaster && !$isreceiptDetail) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('rm_rn_number', 'LIKE', $search);
+                            
+                    });
+                }
             },
-            'getReceipt.getDetailReceipt' => function ($query) {
-                $query->orderBy('created_at', 'desc'); // order receipt details
+            // 'getReceipt.getDetailReceipt' => function ($query) {
+            //     $query->orderBy('created_at', 'desc'); // order receipt details
+            // },
+            'getReceipt.getDetailReceipt' => function ($query) use ($req, $search, $isreceiptDetail,$receiptMasterid) {
+                $query->orderBy('created_at', 'desc');
+                // Only filter detail receipts if the search is targeting detail fields
+                if ($req->search && $isreceiptDetail) {
+                    $query->where(function ($q) use ($search,$receiptMasterid) {
+                        $q->whereIn('rd_rm_id', $receiptMasterid)
+                            ->orwhere('rd_nama_barang', 'LIKE', $search)
+                            ->orWhere('rd_nomor_buku', 'LIKE', $search);
+                    });
+                }
             },
+
             'getReceipt.getDetailReceipt.getPurchaseOrderDetail',
             'getReceipt.getDetailReceipt.getDokumen',
             'getReceipt.getDetailReceipt.getKemasan',
@@ -59,14 +93,20 @@ class APIPurchaseOrderController extends Controller
         if ($req->search) {
             $data->where('po_nbr', 'LIKE', '%' . $req->search . '%')
                 ->orWhere('po_vend', 'LIKE', '%' . $req->search . '%')
-                ->orWhere('po_vend_desc', 'LIKE', '%' . $req->search . '%')
+                
+                // ->orWhere('po_vend_desc', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt', 'rm_rn_number', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_nomor_buku', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getDetail', 'pod_part', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getDetail', 'pod_part_desc', 'LIKE', '%' . $req->search . '%');
+                ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_nama_barang', 'LIKE', '%' . $req->search . '%')
+                ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_status', 'LIKE', '%' . $req->search . '%')
+                // ->orWhereRelation('getDetail', 'pod_part', 'LIKE', '%' . $req->search . '%')
+                // ->orWhereRelation('getDetail', 'pod_part_desc', 'LIKE', '%' . $req->search . '%')
+            ;
         }
 
         $data = $data->orderBy('id', 'desc')->paginate(10);
+
+
 
         return GeneralResources::collection($data);
     }
@@ -390,6 +430,9 @@ class APIPurchaseOrderController extends Controller
         if ($req->item) {
             $itemCode = $req->item;
         }
+        if($req->search){
+            $warehouse = $req->search;
+        }
 
         // Ambil Relati Item ke Location di Web
         $getAllItemLocation = LocationDetail::query()
@@ -398,7 +441,7 @@ class APIPurchaseOrderController extends Controller
         if ($itemCode) {
             $getAllItemLocation->whereRelation('getListItem.getItem', 'im_item_part', '=', $itemCode);
         }
-        if ($req->wh) {
+        if ($warehouse != '') {
             $getAllItemLocation->where('ld_building', $warehouse);
         }
         $getAllItemLocation = $getAllItemLocation->get();
@@ -827,11 +870,21 @@ class APIPurchaseOrderController extends Controller
         // });
 
         $wsaData = (new WSAServices())->wsaLastBatch($req->search, $req->search2);
+        log::info($wsaData);
         if ($wsaData[0] == 'false') {
-            return response()->json([
-                'Status' => 'Error',
-                'Message' => 'No Data Available',
-            ], 422);
+            $xxinvdet = xxinvDet::where('xxinv_part', $req->search2)->where('xxinv_lot', $req->search)->first();
+
+            if (!$xxinvdet) {
+                $dataloop = [];
+                return response()->json([]);
+                return response()->json([
+                    'Status' => 'Error',
+                    'Message' => 'No Data Available',
+                ], 422);
+            }
+            $dataloop[] = (object) [
+                't_lot' => $xxinvdet->xxinv_lot,
+            ];
         }
 
         return response()->json($wsaData[1]);
@@ -842,8 +895,8 @@ class APIPurchaseOrderController extends Controller
         $data = User::query();
         // ->with('getRole')->whereRelation('getRole','role_android_acc','like','%AP01%');;
         if ($req->search) {
-            $data->where('username', $req->search)
-                ->orWhere('name', $req->search);
+            $data->where('username', 'like', "%{$req->search}%")
+                ->orWhere('name', 'like', "%{$req->search}%");
         }
 
         $data = $data->select('id', 'username', 'name')->get();
@@ -855,9 +908,9 @@ class APIPurchaseOrderController extends Controller
     {
         $wsaData = (new WSAServices())->wsaLastBatch($req->search, $req->search2);
         if ($wsaData[0] == 'false') {
-            
-            $xxinvdet = xxinvDet::where('xxinv_part',$req->search2)->where('xxinv_lot', $req->search)->first();
-            
+
+            $xxinvdet = xxinvDet::where('xxinv_part', $req->search2)->where('xxinv_lot', $req->search)->first();
+
             if (!$xxinvdet) {
                 log::info('test');
                 return response()->json([
@@ -865,7 +918,7 @@ class APIPurchaseOrderController extends Controller
                 ], 200);
             }
         }
-        
+
 
         return response()->json($wsaData[0], 422);
     }
@@ -1393,10 +1446,10 @@ class APIPurchaseOrderController extends Controller
         }
         if ($req->search) {
             $search = $req->search;
-            if ($search != '') {
-                $levelsearch = explode('|', $search)[0] ?? '';
-                $binSearch = explode('|', $search)[1] ?? '';
-            }
+            // if ($search != '') {
+            //     $levelsearch = explode('|', $search)[0] ?? '';
+            //     $binSearch = explode('|', $search)[1] ?? '';
+            // }
         }
         if ($req->location) {
             $location = $req->location;
@@ -1415,11 +1468,19 @@ class APIPurchaseOrderController extends Controller
 
         $results = xxinvDet::query()
             ->where('xxinv_domain', $domainCode)
-            ->where('xxinv_wrh', $warehouse)
+            ->where('xxinv_wrh', $warehouse);
+            if($search !== '') {
+                $results->where(function ($query) use ($search) {
+                    $query->where('xxinv_level', 'like', '%' . $search . '%')
+                          ->orWhere('xxinv_bin', 'like', '%' . $search . '%');
+                });
+            }
+            
+            
             // ->when($location !== '', fn ($q) => $q->where('xxinv_loc', $location))
-            ->when($binSearch !== '', fn($q) => $q->where('xxinv_bin', $binSearch))
-            ->when($levelsearch !== '', fn($q) => $q->where('xxinv_level', $levelsearch))
-            ->selectRaw('max(xxinv_part) as xxinv_part, max(xxinv_loc) as xxinv_loc, max(xxinv_lot) as xxinv_lot, xxinv_bin, xxinv_level, xxinv_site, xxinv_wrh, max(xxinv_qty_pick) as xxinv_qty_pick, sum(xxinv_qtyoh) as xxinv_qtyoh')
+            // ->when($binSearch !== '', fn($q) => $q->where('xxinv_bin', $binSearch))
+            // ->when($levelsearch !== '', fn($q) => $q->where('xxinv_level', $levelsearch))
+            $results = $results->selectRaw('max(xxinv_part) as xxinv_part, max(xxinv_loc) as xxinv_loc, max(xxinv_lot) as xxinv_lot, xxinv_bin, xxinv_level, xxinv_site, xxinv_wrh, max(xxinv_qty_pick) as xxinv_qty_pick, sum(xxinv_qtyoh) as xxinv_qtyoh')
             ->groupBy('xxinv_wrh', 'xxinv_level', 'xxinv_bin', 'xxinv_site')
             ->orderBy('xxinv_level')
             ->orderBy('xxinv_bin')
@@ -1428,15 +1489,17 @@ class APIPurchaseOrderController extends Controller
         Log::info('time2 : ' . now());
 
         if ($results->isEmpty()) {
-            return response()->json([
-                'Status' => 'Error',
-                'Message' => 'No Data Available',
-            ], 422);
+            // return response()->json([
+            //     'Status' => 'Error',
+            //     'Message' => 'No Data Available',
+            // ], 422);
+             return response()->json([]);
         }
 
         $temp = collect();
 
         foreach ($results as $row) {
+            
             if ($row->xxinv_qtyoh == 0) {
                 $temp->push([
                     't_domain' => $domainCode,
@@ -1614,19 +1677,46 @@ class APIPurchaseOrderController extends Controller
         // $poddata = PurchaseOrderDetail::with(['getMaster', 'getReceiptDetail.getMaster'])
         //     ->where('id', $podid)->first();
         // // dd($poddata);
+        // $poddata = PurchaseOrderDetail::with([
+        //     'getMaster',
+        //     'getReceiptDetail'
+        //     => function ($query) use ($receiptdetid) {
+        //         $query->with(['getMaster','getPallet'])
+        //             ->join('xxinv_det', function ($e) {
+        //                 $e->on('receipt_det.rd_nama_barang', '=', 'xxinv_det.xxinv_part');
+        //                 $e->on('receipt_det.rd_batch', '=', 'xxinv_det.xxinv_lot');
+        //                 // $e->on('receipt_det.rd_location_penyimpanan','xxinv_det.xxinv_loc');
+        //             })->orderBy('rd_nama_barang')
+
+        //             ->where('receipt_det.id', $receiptdetid)
+        //             ->where('xxinv_det.xxinv_loc', '!=', 'WIP')
+        //             ->select('receipt_det.*', 'xxinv_det.*')
+        //             ->orderBy('xxinv_det.xxinv_wrh')
+        //             ->orderBy('xxinv_det.xxinv_level')
+        //             ->orderBy('xxinv_det.xxinv_bin')
+        //         ;
+        //     },
+        // ])->where('id', $podid)->first();
         $poddata = PurchaseOrderDetail::with([
             'getMaster',
-            'getReceiptDetail'
-            => function ($query) use ($receiptdetid) {
-                $query->with('getMaster')
+            'getReceiptDetail.getPallet',
+            'getReceiptDetail' => function ($query) use ($receiptdetid) {
+                $query->with(['getMaster'])
                     ->join('xxinv_det', function ($e) {
                         $e->on('receipt_det.rd_nama_barang', '=', 'xxinv_det.xxinv_part');
                         $e->on('receipt_det.rd_batch', '=', 'xxinv_det.xxinv_lot');
-                        // $e->on('receipt_det.rd_location_penyimpanan','xxinv_det.xxinv_loc');
-                    })->orderBy('rd_nama_barang')
-
+                    })
                     ->where('receipt_det.id', $receiptdetid)
-                    ->select('receipt_det.*', 'xxinv_det.*')
+                    ->where('xxinv_det.xxinv_loc', '!=', 'WIP')
+                    ->select(
+                        'receipt_det.*',
+                        'xxinv_det.xxinv_wrh',
+                        'xxinv_det.xxinv_level',
+                        'xxinv_det.xxinv_bin',
+                        'xxinv_det.xxinv_qtyoh',
+                        'xxinv_det.xxinv_qty_wrh',
+                        'xxinv_det.xxinv_loc',
+                    )
                     ->orderBy('xxinv_det.xxinv_wrh')
                     ->orderBy('xxinv_det.xxinv_level')
                     ->orderBy('xxinv_det.xxinv_bin')
@@ -1666,79 +1756,117 @@ class APIPurchaseOrderController extends Controller
 
     public function sendQtyReturn(Request $req)
     {
-        $part = $req->input('part');
-        $lot = $req->input('lot');
-        $loc = $req->input('loc');
-        $warehouse = $req->input('warehouse');
-        $level = $req->input('level');
-        $bin = $req->input('bin');
-        $qtyreturn = $req->input('qtyreturn');
-        $qtykonversi = $req->input('qtykonversi');
-        $podid = $req->input('podid');
-        $receiptid = $req->input('receiptid');
+        // $part = $req->input('part');
+        // $lot = $req->input('lot');
+        // $loc = $req->input('loc');
+        // $warehouse = $req->input('warehouse');
+        // $level = $req->input('level');
+        // $bin = $req->input('bin');
+        // $qtyreturn = $req->input('qtyreturn');
+        // $qtykonversi = $req->input('qtykonversi');
+        // $podid = $req->input('podid');
+        // $receiptid = $req->input('receiptid');
         $poid = $req->input('poid');
 
         $approver = $req->input('approver');
-        $podata = PurchaseOrderMaster::with('getReceipt')->where('id', $poid)->first();
-        $poddata = PurchaseOrderDetail::where('id', $podid)->first();
-        $receiptdata = ReceiptMaster::where('id', $receiptid)->first();
-        $receiptdetdata = ReceiptDetail::where('rd_rm_id', $receiptid)->where('rd_pod_det_id', $podid)->first();
+        $podata = PurchaseOrderMaster::with(['getDetail', 'getReceipt.getDetailReceipt'])->where('id', $poid)->first();
+        $poddata = $podata->getDetail;
+        $receiptdata = $podata->getReceipt;
+        // log::info($podata->getReceipt);
+        // $receiptdetdata = $podata->getReceipt->getDetailReceipt;
 
         DB::beginTransaction();
         try {
-            foreach ($qtyreturn as $key => $return) {
-                if (floatval($return) != 0) {
-                    $xxinvdet = xxinvDet::where('xxinv_part', $part)
-                        ->where('xxinv_lot', $lot)
-                        ->where('xxinv_loc', $loc[$key])
-                        ->where('xxinv_wrh', $warehouse[$key])
-                        ->where('xxinv_level', $level[$key])
-                        ->where('xxinv_bin', $bin[$key])
-                        ->first();
+            foreach ($poddata as $poddata) {
 
-                    if ($xxinvdet) {
-                        $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh - $qtykonversi[$key];
-                        $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh - $qtykonversi[$key];
-                        $xxinvdet->save();
 
-                        $poddata->pod_qty_rcpt = $poddata->pod_qty_rcpt - $return;
-                        $poddata->save();
+                foreach ($receiptdata as $key => $receipt) {
+                    $receipt->rm_status = 'Returned';
+                    $receipt->save();
+                    $receiptdetdata = $receipt->getDetailReceipt;
 
-                        $receiptdetdata->rd_qty_terima = $receiptdetdata->rd_qty_terima - $return;
-                        $receiptdetdata->save();
+                    foreach ($receiptdetdata as $key2 => $receiptdet) {
+                        $receiptpalet = $receiptdet->getPallet;
+                        $receiptdet->rd_status = 'Returned';
 
-                        $newTransactionHistory = new TransactionHistory();
-                        $newTransactionHistory->tr_nbr = $podata->po_nbr;
-                        $newTransactionHistory->tr_order = $podata->po_nbr;
-                        $newTransactionHistory->tr_program = 'PO Return';
-                        $newTransactionHistory->tr_activity = 'PO Return';
-                        $newTransactionHistory->tr_user = Auth::user()->username ?? '';
-                        // $newTransactionHistory->tr_part = $data->nama_barang ?? '';
-                        $newTransactionHistory->tr_part = $part ?? '';
-                        $newTransactionHistory->tr_uom = '';
-                        $newTransactionHistory->tr_line = ''; // Tambahkan nilai tr_line jika diperlukan
-                        $newTransactionHistory->tr_lot = $xxinvdet->xxinv_batch ?? '';
-                        $newTransactionHistory->tr_qty = $return ?? '';
-                        $newTransactionHistory->tr_date = date('Y-m-d H:i:s');
-                        $newTransactionHistory->tr_reference = '';
-                        $newTransactionHistory->tr_site = $xxinvdet->xxinv_site ?? '';
-                        $newTransactionHistory->tr_location = $xxinvdet->xxinv_loc ?? '';
-                        $newTransactionHistory->tr_warehouse = $xxinvdet->xxinv_wrh ?? '';
-                        $newTransactionHistory->tr_level = $xxinvdet->xxinv_level ?? '';
-                        $newTransactionHistory->tr_bin = $xxinvdet->xxinv_bin ?? '';
-                        $newTransactionHistory->tr_remark = '';
-                        $newTransactionHistory->save();
-                    } else {
-                        DB::rollback();
-                        log::info('data not found for po return ' . $part . ' lot ' . $lot . ' warehouse ' . $warehouse[$key] . ' level ' . $level[$key] . ' bin ' . $bin[$key]);
+                        foreach ($receiptpalet as $key3 => $receiptpalet) {
 
-                        return response()->json([
-                            'Status' => 'Error',
-                            'Message' => 'Data not found in DB',
-                        ], 422);
+                            log::info($receiptpalet);
+                            $part =  $receiptdet->rd_nama_barang;
+                            $lot =  $receiptdet->rd_batch;
+                            $loc =  $receiptdet->rd_location_penyimpanan;
+                            $warehouse =  $receiptdet->rd_building_penyimpanan;
+                            $level =  $receiptpalet->rdp_level_penyimpanan;
+                            $bin =  $receiptpalet->rdp_bin_penyimpanan;
+                            $qty = (float)$receiptdet->rd_qty_terima;
+
+                            $qtykonversi = (float)$receiptdet->rd_qty_potensi;
+                            $qtyreturn = (float)$receiptpalet->rdp_qty_penyimpanan;
+                            $xxinvdet = xxinvDet::where('xxinv_part', $part)
+                                ->where('xxinv_lot', $lot)
+
+                                ->where('xxinv_wrh', $warehouse)
+                                ->where('xxinv_level', $level)
+                                ->where('xxinv_bin', $bin)
+                                ->where('xxinv_loc', '!=', 'WIP')
+                                ->first();
+                            log::info($xxinvdet);
+                            log::info($part . ' ' . $lot . ' ' . $loc . ' ' . $warehouse . ' ' . $level . ' ' . $bin . ' ' . $qtyreturn);
+                            if ($xxinvdet) {
+                                $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh - $qtyreturn;
+                                $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh - $qtyreturn;
+                                $xxinvdet->save();
+
+                                // $receiptpalet->rdp_qty_penyimpanan = 0;
+                                // $receiptpalet->save();
+                                $poddata->pod_qty_rcpt = $poddata->pod_qty_rcpt = 0;
+                                $poddata->save();
+
+                                // $receiptdet->rd_qty_terima = 0;
+                                // $receiptdet->save();
+
+                                // $poddata->pod_qty_rcpt = $poddata->pod_qty_rcpt - $qtyreturn;
+                                // $poddata->save();
+
+                                // $receiptdet->rd_qty_terima = $receiptdet->rd_qty_terima - $qtyreturn;
+                                // $receiptdet->save();
+
+                                $newTransactionHistory = new TransactionHistory();
+                                $newTransactionHistory->tr_nbr = $podata->po_nbr;
+                                $newTransactionHistory->tr_order = $podata->po_nbr;
+                                $newTransactionHistory->tr_program = 'PO Return';
+                                $newTransactionHistory->tr_activity = 'PO Return';
+                                $newTransactionHistory->tr_user = Auth::user()->username ?? '';
+                                // $newTransactionHistory->tr_part = $data->nama_barang ?? '';
+                                $newTransactionHistory->tr_part = $part ?? '';
+                                $newTransactionHistory->tr_uom = '';
+                                $newTransactionHistory->tr_line = ''; // Tambahkan nilai tr_line jika diperlukan
+                                $newTransactionHistory->tr_lot = $xxinvdet->xxinv_batch ?? '';
+                                $newTransactionHistory->tr_qty = $qtyreturn ?? '';
+                                $newTransactionHistory->tr_date = date('Y-m-d H:i:s');
+                                $newTransactionHistory->tr_reference = '';
+                                $newTransactionHistory->tr_site = $xxinvdet->xxinv_site ?? '';
+                                $newTransactionHistory->tr_location = $xxinvdet->xxinv_loc ?? '';
+                                $newTransactionHistory->tr_warehouse = $xxinvdet->xxinv_wrh ?? '';
+                                $newTransactionHistory->tr_level = $xxinvdet->xxinv_level ?? '';
+                                $newTransactionHistory->tr_bin = $xxinvdet->xxinv_bin ?? '';
+                                $newTransactionHistory->tr_remark = '';
+                                $newTransactionHistory->save();
+                            } else {
+                                DB::rollback();
+                                log::info('data not found for po return ' . $part . ' lot ' . $lot . ' warehouse ' . $warehouse[$key] . ' level ' . $level[$key] . ' bin ' . $bin[$key]);
+
+                                return response()->json([
+                                    'Status' => 'Error',
+                                    'Message' => 'Data not found in DB',
+                                ], 422);
+                            }
+                        }
                     }
                 }
             }
+            // $podata->po_status = 'Returned';
+            // $podata->save();
             DB::commit();
 
             return response()->json([
@@ -1755,4 +1883,96 @@ class APIPurchaseOrderController extends Controller
             ], 422);
         }
     }
+
+    //  public function sendQtyReturn(Request $req)
+    // {
+    //     $part = $req->input('part');
+    //     $lot = $req->input('lot');
+    //     $loc = $req->input('loc');
+    //     $warehouse = $req->input('warehouse');
+    //     $level = $req->input('level');
+    //     $bin = $req->input('bin');
+    //     $qtyreturn = $req->input('qtyreturn');
+    //     $qtykonversi = $req->input('qtykonversi');
+    //     $podid = $req->input('podid');
+    //     $receiptid = $req->input('receiptid');
+    //     $poid = $req->input('poid');
+
+    //     $approver = $req->input('approver');
+    //     $podata = PurchaseOrderMaster::with('getReceipt')->where('id', $poid)->first();
+    //     $poddata = PurchaseOrderDetail::where('id', $podid)->first();
+    //     $receiptdata = ReceiptMaster::where('id', $receiptid)->first();
+    //     $receiptdetdata = ReceiptDetail::where('rd_rm_id', $receiptid)->where('rd_pod_det_id', $podid)->first();
+
+    //     DB::beginTransaction();
+    //     try {
+    //         foreach ($qtyreturn as $key => $return) {
+    //             if (floatval($return) != 0) {
+    //                 $xxinvdet = xxinvDet::where('xxinv_part', $part)
+    //                     ->where('xxinv_lot', $lot)
+    //                     ->where('xxinv_loc', $loc[$key])
+    //                     ->where('xxinv_wrh', $warehouse[$key])
+    //                     ->where('xxinv_level', $level[$key])
+    //                     ->where('xxinv_bin', $bin[$key])
+    //                     ->first();
+
+    //                 if ($xxinvdet) {
+    //                     $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh - $qtykonversi[$key];
+    //                     $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh - $qtykonversi[$key];
+    //                     $xxinvdet->save();
+
+    //                     $poddata->pod_qty_rcpt = $poddata->pod_qty_rcpt - $return;
+    //                     $poddata->save();
+
+    //                     $receiptdetdata->rd_qty_terima = $receiptdetdata->rd_qty_terima - $return;
+    //                     $receiptdetdata->save();
+
+    //                     $newTransactionHistory = new TransactionHistory();
+    //                     $newTransactionHistory->tr_nbr = $podata->po_nbr;
+    //                     $newTransactionHistory->tr_order = $podata->po_nbr;
+    //                     $newTransactionHistory->tr_program = 'PO Return';
+    //                     $newTransactionHistory->tr_activity = 'PO Return';
+    //                     $newTransactionHistory->tr_user = Auth::user()->username ?? '';
+    //                     // $newTransactionHistory->tr_part = $data->nama_barang ?? '';
+    //                     $newTransactionHistory->tr_part = $part ?? '';
+    //                     $newTransactionHistory->tr_uom = '';
+    //                     $newTransactionHistory->tr_line = ''; // Tambahkan nilai tr_line jika diperlukan
+    //                     $newTransactionHistory->tr_lot = $xxinvdet->xxinv_batch ?? '';
+    //                     $newTransactionHistory->tr_qty = $return ?? '';
+    //                     $newTransactionHistory->tr_date = date('Y-m-d H:i:s');
+    //                     $newTransactionHistory->tr_reference = '';
+    //                     $newTransactionHistory->tr_site = $xxinvdet->xxinv_site ?? '';
+    //                     $newTransactionHistory->tr_location = $xxinvdet->xxinv_loc ?? '';
+    //                     $newTransactionHistory->tr_warehouse = $xxinvdet->xxinv_wrh ?? '';
+    //                     $newTransactionHistory->tr_level = $xxinvdet->xxinv_level ?? '';
+    //                     $newTransactionHistory->tr_bin = $xxinvdet->xxinv_bin ?? '';
+    //                     $newTransactionHistory->tr_remark = '';
+    //                     $newTransactionHistory->save();
+    //                 } else {
+    //                     DB::rollback();
+    //                     log::info('data not found for po return ' . $part . ' lot ' . $lot . ' warehouse ' . $warehouse[$key] . ' level ' . $level[$key] . ' bin ' . $bin[$key]);
+
+    //                     return response()->json([
+    //                         'Status' => 'Error',
+    //                         'Message' => 'Data not found in DB',
+    //                     ], 422);
+    //                 }
+    //             }
+    //         }
+    //         DB::commit();
+
+    //         return response()->json([
+    //             'Status' => 'Success',
+    //             'Message' => 'Data has been returned',
+    //         ], 200);
+    //     } catch (Exception $err) {
+    //         DB::rollback();
+    //         log::info('error po return item' . $part . ' : ' . $err);
+
+    //         return response()->json([
+    //             'Status' => 'Error',
+    //             'Message' => 'Error when returning data',
+    //         ], 422);
+    //     }
+    // }
 }

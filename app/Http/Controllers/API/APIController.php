@@ -48,7 +48,7 @@ class APIController extends Controller
 
                 return response()->json(
                     [
-                        'message' => 'Sukses',
+                        'message' => 'success',
                         'user' => $usercheck,
                         'username' => $usercheck->id,
                         'success' => $success,
@@ -203,20 +203,50 @@ class APIController extends Controller
             if ($req->filled('inppart')) {
                 $query->where(
                     'xxinv_det.xxinv_part',
-                    $req->query('inppart')
+                    'like',
+                    '%' . $req->query('inppart') . '%'
+                    // $req->query('inppart')
                 );
             }
 
             if ($req->filled('inplot')) {
                 $query->where(
                     'xxinv_det.xxinv_lot',
-                    $req->query('inplot')
+                    'like',
+                    '%' . $req->query('inplot') . '%'
+                    // $req->query('inplot')
+                );
+            }
+            if ($req->filled('inpwh')) {
+                $query->where(
+                    'xxinv_det.xxinv_wrh',
+                    'like',
+                    '%' . $req->query('inpwh') . '%'
+                    // $req->query('inpwh')
                 );
             }
 
+            if ($req->filled('inplevel')) {
+                $query->where(
+                    'xxinv_det.xxinv_level',
+                    'like',
+                    '%' . $req->query('inplevel') . '%'
+                    // $req->query('inplevel')
+                );
+            }
+            if ($req->filled('inpbin')) {
+                $query->where(
+                    'xxinv_det.xxinv_bin',
+                    'like',
+                    '%' . $req->query('inpbin') . '%'
+                    // $req->query('inpbin')
+                );
+            }
+            $query->where('xxinv_qtyoh', '>', 0);
+
             $items = $query->get();
 
-       
+
 
             // =========================
             // Data dari WSA
@@ -236,12 +266,18 @@ class APIController extends Controller
                     return $wmsItem['t_item'] == $item->xxinv_part
                         && $wmsItem['t_lot'] == $item->xxinv_lot;
                 });
-    $loc = $item->xxinv_loc;
+                $loc = $item->xxinv_loc;
                 // if (! in_array(strtolower($item->xxinv_loc), ['qc-qrt', 'wh-qrt', 'wip'])) {
                 //     $loc = 'Pass';
                 // } else {
                 //     $loc = $item->xxinv_loc;
                 // }
+                
+                if (str_starts_with(strtolower($item->xxinv_loc), 'bl')) {
+                    $loc = 'Pass';  
+                } else {
+                    $loc = $item->xxinv_loc;
+                }
 
                 return [
                     // Data dari xxinv_det
@@ -742,16 +778,16 @@ class APIController extends Controller
         $perPage = $req->query('per_page') ?? 20; // let frontend control this
         $data = TransactionHistory::query();
         if (! empty($number)) {
-            $data->where('tr_order', 'LIKE', '%'.$number.'%');
+            $data->where('tr_order', 'LIKE', '%' . $number . '%');
         }
         if (! empty($part)) {
-            $data->where('tr_part', 'LIKE', '%'.$part.'%');
+            $data->where('tr_part', 'LIKE', '%' . $part . '%');
         }
         if (! empty($program)) {
-            $data->where('tr_program', 'LIKE', '%'.$program.'%');
+            $data->where('tr_program', 'LIKE', '%' . $program . '%');
         }
         if (! empty($lot)) {
-            $data->where('tr_lot', 'LIKE', '%'.$lot.'%');
+            $data->where('tr_lot', 'LIKE', '%' . $lot . '%');
         }
 
         // $data = $data->orderBy('id', 'DESC')->get();
@@ -978,39 +1014,39 @@ class APIController extends Controller
             'Data' => $data->im_item_um,
         ], 200);
     }
- 
 
-public function getItem(Request $request)
-{
-    $perPage = $request->input('per_page', 10);
-    // Ambil parameter 'search' yang dikirim dari Flutter
-    $search  = $request->input('search');
 
-    $query = Item::query();
+    public function getItem(Request $request)
+    {
+        $perPage = $request->input('per_page', 10);
+        // Ambil parameter 'search' yang dikirim dari Flutter
+        $search  = $request->input('search');
 
-    // Jalankan filter jika keyword search tidak kosong
-    if (!empty($search)) {
-        $query->where(function($q) use ($search) {
-            $q->where('im_item_part', 'LIKE', "%{$search}%")
-              ->orWhere('im_item_desc', 'LIKE', "%{$search}%");
-        });
+        $query = Item::query();
+
+        // Jalankan filter jika keyword search tidak kosong
+        if (!empty($search)) {
+            $query->where(function ($q) use ($search) {
+                $q->where('im_item_part', 'LIKE', "%{$search}%")
+                    ->orWhere('im_item_desc', 'LIKE', "%{$search}%");
+            });
+        }
+
+        // Jalankan pagination setelah query dibentuk
+        $data = $query->paginate($perPage);
+
+        return response()->json([
+            'Status' => 'Success',
+            'Data'   => $data->items(),
+            'Meta'   => [
+                'current_page' => $data->currentPage(),
+                'last_page'    => $data->lastPage(),
+                'per_page'     => $data->perPage(),
+                'total'        => $data->total(),
+                'has_more'     => $data->hasMorePages(),
+            ]
+        ], 200);
     }
-
-    // Jalankan pagination setelah query dibentuk
-    $data = $query->paginate($perPage);
-
-    return response()->json([
-        'Status' => 'Success',
-        'Data'   => $data->items(),
-        'Meta'   => [
-            'current_page' => $data->currentPage(),
-            'last_page'    => $data->lastPage(),
-            'per_page'     => $data->perPage(),
-            'total'        => $data->total(),
-            'has_more'     => $data->hasMorePages(),
-        ]
-    ], 200);
-}
 
     public function getLocation()
     {
@@ -1024,7 +1060,7 @@ public function getItem(Request $request)
 
     public function getLotWsa(Request $request)
     {
-        
+
         try {
 
             $isLotExist = (new WSAServices)->wsaGetLot($request->item);
@@ -1071,7 +1107,7 @@ public function getItem(Request $request)
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Data warehouse level & bin berhasil diambil',
+            'message' => 'warehouse level and bin data found',
             'data' => $xxinvDet,
         ], 200);
     }
@@ -1126,14 +1162,13 @@ public function getItem(Request $request)
             //     ->toSql();
             // Log::channel('customlog')->info($xxinvDet2. ' '.$data['ldDomain']. ' '.$data['ldSite']. ' '.$data['ldLot']. ' '.$data['ldPart']);
             foreach ($xxinvDet as $det) {
-                if($data['ldRef'] != $det->xxinv_ref){
+                if ($data['ldRef'] != $det->xxinv_ref) {
                     $det->xxinv_ref = $data['ldRef'];
                 }
                 $det->xxinv_qtyoh =  $det->xxinv_qtyoh - $det->xxinv_qty_smp;
                 $det->xxinv_qty_smp = 0;
                 $det->xxinv_loc = $data['ldLoc'];
                 $det->save();
-
             }
 
             // $xxinvDetApproval = xxinvDetApproval::where('xxinv_domain', $data['ldDomain'])
@@ -1153,7 +1188,7 @@ public function getItem(Request $request)
                 ->header('Content-Type', 'text/xml; charset=utf-8');
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::info('outboundxxinvDet error: '.$e->getMessage());
+            Log::info('outboundxxinvDet error: ' . $e->getMessage());
 
             return response($this->soapAck(false, $e->getMessage()), 500)
                 ->header('Content-Type', 'text/xml; charset=utf-8');
@@ -1218,20 +1253,20 @@ public function getItem(Request $request)
                     ->on('w.xxinv_wrh',   '=', 'n.xxinv_wrh')
                     ->on('w.xxinv_level', '=', 'n.xxinv_level')
                     ->on('w.xxinv_bin',   '=', 'n.xxinv_bin')
-                    ->where('n.xxinv_loc', '!=', 'WIP');   
+                    ->where('n.xxinv_loc', '!=', 'WIP');
             })
-            ->where('w.xxinv_loc', 'WIP')                    
+            ->where('w.xxinv_loc', 'WIP')
             ->orderBy('w.xxinv_part')
             ->select(
                 'w.xxinv_part as part',
                 'w.xxinv_lot as lot',
                 'w.xxinv_site as site',
-                'w.xxinv_loc as loc',        
+                'w.xxinv_loc as loc',
                 'w.xxinv_wrh as warehouse',
                 'w.xxinv_level as level',
                 'w.xxinv_bin as bin',
                 'w.xxinv_qty_wrh as qty_wrh',
-                'n.xxinv_loc as oriloc'     
+                'n.xxinv_loc as oriloc'
             )
             ->get();
         $xxinvdet = $xxinvdet->map(function ($row) {
@@ -1388,5 +1423,34 @@ public function getItem(Request $request)
                 500,
             );
         }
+    }
+
+     public function getItemInventory(Request $request)
+    {
+
+        $data = xxinvDet::query();
+        if ($request->search) {
+            $data->where('xxinv_part', 'like', '%' . $request->search . '%');
+        }
+        $data = $data->select('xxinv_part')
+            ->groupBy('xxinv_part')->orderBy('xxinv_part')->get();
+        log:
+        info($data);
+        //$data = $data->groupBy('rd_nama_barang')->orderBy('rd_nama_barang')->get();
+
+        return GeneralResources::collection($data);
+    }
+
+            public function getLotInventory(Request $request)
+    {
+        $data = xxinvDet::query();
+        $data->where('xxinv_part','like', '%' . $request->item . '%');
+        if ($request->search) {
+            $data->where('xxinv_lot', 'like', '%' . $request->search . '%');
+        }
+        $data = $data->select('xxinv_lot')->groupBy('xxinv_lot')->orderBy('xxinv_lot')->get();
+        //$data = $data->groupBy('rd_nomor_buku')->orderBy('rd_nomor_buku')->get();
+
+        return GeneralResources::collection($data);
     }
 }

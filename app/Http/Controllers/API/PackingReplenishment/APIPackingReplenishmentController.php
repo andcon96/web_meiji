@@ -136,7 +136,7 @@ class APIPackingReplenishmentController extends Controller
             $item = $items->get($part);
             $itemId = $item->id ?? null;
 
-         $stockRows = $inventoryGrouped->get(strtoupper(trim($part)) . '|' . strtoupper(trim($lot)), collect());
+            $stockRows = $inventoryGrouped->get(strtoupper(trim($part)) . '|' . strtoupper(trim($lot)), collect());
             // dd($stockRows, $lot);
             $locationDetail = [];
             foreach ($stockRows as $stockRow) {
@@ -165,6 +165,7 @@ class APIPackingReplenishmentController extends Controller
                     'item_id' => $itemId,
                     'nbrx' => (string) $row->t_nbrx,
                     'custx' => (string) $row->t_custx,
+                    'shipto' => (string) $row->t_custx,
                     'location_detail' => $locationDetail,
                 ];
         }

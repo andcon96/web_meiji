@@ -28,13 +28,38 @@ class APIPurchaseOrderRecheckController extends Controller
 {
     public function index(Request $req)
     {
+        $search = '%' . $req->search . '%';
+        $isreceiptDetail = ReceiptDetail::query()
+            ->where('rd_nama_barang', 'LIKE', $search)
+            ->orWhere('rd_nomor_buku', 'LIKE', $search)
+            ->exists();
+        $isreceiptMaster = ReceiptMaster::query()
+            ->where('rm_rn_number', 'LIKE', $search)
+            ->exists();
+        $receiptMasterid = ReceiptMaster::query()
+            ->where('rm_rn_number', 'LIKE', $search)
+            ->pluck('id')
+            ->toArray();
         $data = PurchaseOrderMaster::query()->with([
             'getDetail',
-            'getReceipt' => function ($query) {
+            'getReceipt' => function ($query) use ($req, $search, $isreceiptMaster, $isreceiptDetail) {
                 $query->orderBy('created_at', 'desc'); // order receipts
+                if ($req->search && $isreceiptMaster && !$isreceiptDetail) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('rm_rn_number', 'LIKE', $search);
+                    });
+                }
             },
-            'getReceipt.getDetailReceipt' => function ($query) {
-                $query->orderBy('created_at', 'desc'); // order receipt details
+            'getReceipt.getDetailReceipt' => function ($query) use ($req, $search, $isreceiptDetail,$receiptMasterid) {
+                $query->orderBy('created_at', 'desc');
+                // Only filter detail receipts if the search is targeting detail fields
+                if ($req->search && $isreceiptDetail) {
+                    $query->where(function ($q) use ($search,$receiptMasterid) {
+                        $q->whereIn('rd_rm_id', $receiptMasterid)
+                            ->orwhere('rd_nama_barang', 'LIKE', $search)
+                            ->orWhere('rd_nomor_buku', 'LIKE', $search);
+                    });
+                }
             },
             'getReceipt.getDetailReceipt.getPurchaseOrderDetail',
             'getReceipt.getDetailReceipt.getDokumen',
@@ -54,11 +79,12 @@ class APIPurchaseOrderRecheckController extends Controller
         if ($req->search) {
             $data->where('po_nbr', 'LIKE', '%' . $req->search . '%')
                 ->orWhere('po_vend', 'LIKE', '%' . $req->search . '%')
-                ->orWhere('po_vend_desc', 'LIKE', '%' . $req->search . '%')
+                // ->orWhere('po_vend_desc', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt', 'rm_rn_number', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_nomor_buku', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getDetail', 'pod_part', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getDetail', 'pod_part_desc', 'LIKE', '%' . $req->search . '%')
+                ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_nama_barang', 'LIKE', '%' . $req->search . '%')
+                // ->orWhereRelation('getDetail', 'pod_part', 'LIKE', '%' . $req->search . '%')
+                // ->orWhereRelation('getDetail', 'pod_part_desc', 'LIKE', '%' . $req->search . '%')
             ;
         }
 

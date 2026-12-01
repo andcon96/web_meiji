@@ -10,7 +10,7 @@ use App\Models\API\ShipmentSchedule\ShipmentScheduleApproval;
 use App\Models\Settings\qxwsa;
 use App\Services\ShipmentScheduleServices;
 use Illuminate\Support\Facades\Auth;
-
+use App\Models\Settings\User;
 use App\Services\WSAServices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +25,7 @@ class APIShipmentScheduleController extends Controller
     {
         $data = ShipmentScheduleMstr::query()
             ->with([
+
                 'getShipmentScheduleDetail.shipmentScheduleLoc'
             ]);
 
@@ -49,6 +50,15 @@ class APIShipmentScheduleController extends Controller
             ->orderBy('id', 'desc')
             ->paginate(10);
 
+        // Add username to each record
+        $data->getCollection()->transform(function ($item) {
+            $approval = ShipmentScheduleApproval::where('ssm_id', $item->id)->first();
+            if ($approval) {
+                $item->username = User::where('id', $approval->ssa_user_approver)->value('username');
+            }
+
+            return $item;
+        });
         return GeneralResources::collection($data);
     }
 
@@ -209,6 +219,7 @@ class APIShipmentScheduleController extends Controller
             $status = $request->ssm_status ?? 'Waiting for approval';
             $custCode = $request->ssm_cust_code ?? null;
             $custDesc = $request->ssm_cust_desc ?? null;
+            $shipto = $request->ssm_shipto ?? null;
 
             Log::channel('shipmentSchedule')->info('Before saveShipmentSchedule:', [
                 'approver' => $approver,
@@ -216,6 +227,7 @@ class APIShipmentScheduleController extends Controller
                 'status' => $status,
                 'custCode' => $custCode,
                 'custDesc' => $custDesc,
+                'shipto' => $shipto,
                 'shipmentSchedule' => $shipmentSchedule,
             ]);
 
@@ -227,7 +239,8 @@ class APIShipmentScheduleController extends Controller
                 $shipmentSchedule,
                 $status,
                 $custCode,
-                $custDesc
+                $custDesc,
+                $shipto
             );
 
             Log::channel('shipmentSchedule')->info('saveShipmentSchedule result:', [
@@ -241,7 +254,7 @@ class APIShipmentScheduleController extends Controller
 
                 return response()->json([
                     'Status' => 'Error',
-                    'Message' => 'Failed To Save Shipment Schedule.',
+                    'Message' => 'Failed To Save Shipment Preparation.',
                 ], 422);
             }
 
@@ -251,7 +264,7 @@ class APIShipmentScheduleController extends Controller
 
             return response()->json([
                 'Status' => 'Success',
-                'Message' => 'Shipment Schedule Saved Successfully.',
+                'Message' => 'Shipment Preparation Saved Successfully.',
             ], 200);
         } catch (\Exception $err) {
             Log::channel('shipmentSchedule')->error(
@@ -296,13 +309,13 @@ class APIShipmentScheduleController extends Controller
             if ($approveData === false) {
                 return response()->json([
                     'status' => 'Error',
-                    'message' => 'Failed to approve shipment schedule.',
+                    'message' => 'Failed to approve shipment Preparation.',
                 ], 422);
             }
 
             return response()->json([
                 'status' => 'success',
-                'message' => 'Shipment schedule has been approved.',
+                'message' => 'Shipment Preparation has been approved.',
             ], 200);
         } catch (\Exception $err) {
             Log::channel('shipmentSchedule')->error($err);
@@ -332,13 +345,13 @@ class APIShipmentScheduleController extends Controller
             if ($rejectData === false) {
                 return response()->json([
                     'status' => 'Error',
-                    'message' => 'Failed to reject shipment schedule.',
+                    'message' => 'Failed to reject shipment Preparation.',
                 ], 422);
             }
 
             return response()->json([
                 'status' => 'success',
-                'message' => 'Shipment schedule has been rejected.',
+                'message' => 'Shipment Preparation has been rejected.',
             ], 200);
         } catch (\Exception $err) {
             Log::channel('shipmentSchedule')->error($err);
@@ -357,7 +370,8 @@ class APIShipmentScheduleController extends Controller
                 'master.getShipmentScheduleDetail.shipmentScheduleLoc',
                 'creator:id,name,username',
             ])
-            ->where('ssa_status', 'Waiting for confirmation');
+            ->where('ssa_status', 'Waiting for confirmation')
+            ->where('ssa_user_approver', Auth::user()->id);
 
         if ($request->search) {
             $filter = $request->search;
@@ -383,25 +397,25 @@ class APIShipmentScheduleController extends Controller
     public function edit($id)
     {
 
-        $part = ShipmentScheduleMstr::find($id)?->getShipmentScheduleDetail[0]?->ssd_sod_part;
+        // $part = ShipmentScheduleMstr::find($id)?->getShipmentScheduleDetail[0]?->ssd_sod_part;   
 
 
         $shipmentSchedule = ShipmentScheduleMstr::with([
             'getShipmentScheduleDetail.shipmentScheduleLoc'
         ])->find($id);
         $shipmentSchedule = ShipmentScheduleMstr::with([
-            'getShipmentScheduleDetail' => function ($query) use ($part){
+            'getShipmentScheduleDetail' => function ($query) {
                 $query->with([
-                    'shipmentScheduleLoc' => function ($q) use ($part){
+                    'shipmentScheduleLoc' => function ($q) {
                         $q->join('xxinv_det', function ($join) {
                             $join->on('shipment_schedule_location.ssl_site', '=', 'xxinv_det.xxinv_site')
                                 ->on('shipment_schedule_location.ssl_lotserial', '=', 'xxinv_det.xxinv_lot')
                                 ->on('shipment_schedule_location.ssl_warehouse', '=', 'xxinv_det.xxinv_wrh')
                                 ->on('shipment_schedule_location.ssl_level', '=', 'xxinv_det.xxinv_level')
-                                ->on('shipment_schedule_location.ssl_bin', '=', 'xxinv_det.xxinv_bin');
+                                ->on('shipment_schedule_location.ssl_bin', '=', 'xxinv_det.xxinv_bin')
+                                ->on('xxinv_det.xxinv_part', '=', DB::raw('(SELECT ssd_sod_part FROM shipment_schedule_det WHERE id = shipment_schedule_location.ssd_id LIMIT 1)'));
                         })
-                            ->where('xxinv_det.xxinv_part', $part)
-                            ->select('shipment_schedule_location.*', 'xxinv_det.*','xxinv_det.xxinv_qty_wrh as stock');
+                            ->select('shipment_schedule_location.*', 'xxinv_det.*', 'xxinv_det.xxinv_qty_wrh as stock');
                     }
                 ]);
             }
@@ -409,7 +423,7 @@ class APIShipmentScheduleController extends Controller
         if (!$shipmentSchedule) {
             return response()->json([
                 "status"  => "Error",
-                "message" => "Failed to fetch shipment schedule data"
+                "message" => "Failed to fetch shipment preparation data"
             ], 422, ["Content-Type" => "application/json"], JSON_UNESCAPED_UNICODE);
         }
 
@@ -421,6 +435,7 @@ class APIShipmentScheduleController extends Controller
 
     public function update(Request $request, $id)
     {
+        log::info($request->all());
         $request->validate([
             'prm_id' => 'required',
             'scheduleDetail' => 'required|array',
@@ -445,21 +460,21 @@ class APIShipmentScheduleController extends Controller
                 $request->approver,
                 $id,
                 $request->scheduleDetail,
-                $request->ssm_status,
                 $request->ssm_cust_code ?? null,
-                $request->ssm_cust_desc ?? null
+                $request->ssm_cust_desc ?? null,
+                $request->ssm_status,
             );
 
             if ($updateData === false) {
                 return response()->json([
                     'status' => 'Error',
-                    'message' => 'Failed to update shipment schedule.',
+                    'message' => 'Failed to update shipment preparation.',
                 ], 422);
             }
 
             $message = $request->ssm_status === 'Draft'
-                ? 'Shipment schedule draft has been saved.'
-                : 'Shipment schedule has been submitted for approval.';
+                ? 'Shipment preparation draft has been saved.'
+                : 'Shipment preparation has been submitted for approval.';
 
             return response()->json([
                 'status' => 'success',
@@ -487,13 +502,13 @@ class APIShipmentScheduleController extends Controller
             if (!$result) {
                 return response()->json([
                     'status' => 'Error',
-                    'message' => 'Gagal menghapus draft shipment.'
+                    'message' => 'Failed to delete draft shipment.'
                 ], 422);
             }
 
             return response()->json([
                 'status' => 'Success',
-                'message' => 'Draft berhasil dihapus.'
+                'message' => 'Draft shipment has been deleted.'
             ], 200);
         } catch (\Exception $e) {
             return response()->json([

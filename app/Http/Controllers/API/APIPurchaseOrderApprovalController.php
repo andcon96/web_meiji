@@ -8,6 +8,7 @@ use App\Models\API\ApprovalReceiptHistory;
 use App\Models\API\ApprovalReceiptTemp;
 use App\Models\API\PurchaseOrderDetail;
 use App\Models\API\TransactionHistory;
+use App\Models\API\ReceiptMaster;
 use App\Models\API\ReceiptDetail;
 use App\Models\Settings\ApprovalReceipt;
 use App\Services\QxtendServices;
@@ -24,6 +25,15 @@ class APIPurchaseOrderApprovalController extends Controller
 {
     public function index(Request $req)
     {
+        $search = '%' . $req->search . '%';
+        $isreceiptDetail = ReceiptDetail::query()
+            ->where('rd_nama_barang', 'LIKE', $search)
+            ->orWhere('rd_nomor_buku', 'LIKE', $search)
+            ->exists();
+        $isreceiptMaster = ReceiptMaster::query()
+            ->where('rm_rn_number', 'LIKE', $search)
+            ->exists();
+
         $data = ApprovalReceiptTemp::with([
             'getChildren.getUserApprove:id,username,name',
             'getChildren.getHistory.getUserApprove:id,username,name',
@@ -38,16 +48,7 @@ class APIPurchaseOrderApprovalController extends Controller
             'getReceiptDetail.getPallet',
             'getReceiptDetail.getAttachment',
         ]);
-
-        if ($req->search) {
-            $data->whereRelation('getReceiptDetail', 'rd_nomor_buku', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getReceiptDetail.getMaster', 'rm_rn_number', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getReceiptDetail.getMaster.getPurchaseOrderMaster', 'po_nbr', 'LIKE', '%' . $req->search . '%')
-                ->orWhereRelation('getReceiptDetail.getPurchaseOrderDetail', 'pod_part', 'LIKE', '%' . $req->search . '%')
-            ;
-        }
-
-        $data = $data
+        $data
             ->where('art_status', '=', 'Checked')
             ->where(function ($query) {
                 $query->where('art_user_approve', '=', Auth::user()->id)
@@ -62,8 +63,23 @@ class APIPurchaseOrderApprovalController extends Controller
                             ->whereRaw('prev.art_sequence = approval_receipt_temp.art_sequence - 1')
                             ->where('prev.art_status', 'approved');
                     });
-            })
-            ->orderBy('art_receipt_det_id', 'asc')
+            });
+
+
+
+        if ($req->search) {
+
+            $data->where(function ($query) use ($req) {
+                $query->whereRelation('getReceiptDetail', 'rd_nomor_buku', 'LIKE', '%' . $req->search . '%')
+                    ->orWhereRelation('getReceiptDetail.getMaster', 'rm_rn_number', 'LIKE', '%' . $req->search . '%')
+                    ->orWhereRelation('getReceiptDetail.getMaster.getPurchaseOrderMaster', 'po_nbr', 'LIKE', '%' . $req->search . '%')
+                    ->orWhereRelation('getReceiptDetail.getMaster.getPurchaseOrderMaster', 'po_vend', 'LIKE', '%' . $req->search . '%')
+                    ->orWhereRelation('getReceiptDetail', 'rd_nama_barang', 'LIKE', '%' . $req->search . '%');
+            });
+           
+        }
+
+        $data = $data->orderBy('art_receipt_det_id', 'asc')
             ->paginate(10);
 
 
@@ -77,8 +93,8 @@ class APIPurchaseOrderApprovalController extends Controller
     public function approveRejectReceipt(Request $req)
     {
         // Log::channel('customlog')->info('Data : ', ['input' => $req->all()]);
-         $statusprint = $req->action == 'Approve' ? 'Approved' : 'Rejected';
-         $statusfailed = $req->action == 'Approve'? 'approve' : 'reject';
+        $statusprint = $req->action == 'Approve' ? 'Approved' : 'Rejected';
+        $statusfailed = $req->action == 'Approve' ? 'approve' : 'reject';
         try {
             DB::beginTransaction();
             $approver = Auth::user()->name;
@@ -309,24 +325,37 @@ class APIPurchaseOrderApprovalController extends Controller
                                 $retestdate = NULL;
                             }
 
+                            $xxinvdet = xxinvDet::where('xxinv_part', $dataPurchaseOrderDetail->pod_part)
+                                ->where('xxinv_loc', $location)
+                                ->where('xxinv_lot', $lotserial)
+                                ->where('xxinv_site', $site)
+                                ->where('xxinv_level', $dataPallet->rdp_level_penyimpanan)
+                                ->where('xxinv_bin', $dataPallet->rdp_bin_penyimpanan)
+                                ->where('xxinv_wrh', $dataReceipt->rd_building_penyimpanan)
+                                ->first();
+                            if ($xxinvdet) {
+                                $xxinvdet->xxinv_qtyoh = $xxinvdet->xxinv_qtyoh + $dataPallet->rdp_qty_penyimpanan;
+                                $xxinvdet->xxinv_qty_wrh = $xxinvdet->xxinv_qty_wrh + $dataPallet->rdp_qty_penyimpanan;
+                                $xxinvdet->save();
+                            } else {
+                                $newxxinv = new xxinvDet();
+                                $newxxinv->xxinv_domain = $domainCode;
+                                $newxxinv->xxinv_part = $dataPurchaseOrderDetail->pod_part ?? '';
+                                $newxxinv->xxinv_loc = $location;
+                                $newxxinv->xxinv_lot = $lotserial;
+                                $newxxinv->xxinv_site = $site;
+                                $newxxinv->xxinv_level = $dataPallet->rdp_level_penyimpanan ?? '';
+                                $newxxinv->xxinv_bin = $dataPallet->rdp_bin_penyimpanan ?? '';
+                                $newxxinv->xxinv_wrh = $dataReceipt->rd_building_penyimpanan ?? '';
+                                $newxxinv->xxinv_qtyoh = $dataPallet->rdp_qty_penyimpanan ?? 0;
+                                $newxxinv->xxinv_qty_wrh = $dataPallet->rdp_qty_penyimpanan ?? 0;
+                                $newxxinv->xxinv_ref = $ref;
+                                $newxxinv->xxinv_entry_date = $dataReceipt->rd_tanggal_datang;
+                                $newxxinv->xxinv_exp_date = $expireddate;
+                                $newxxinv->xxinv_rel_date = $retestdate;
 
-                            $newxxinv = new xxinvDet();
-                            $newxxinv->xxinv_domain = $domainCode;
-                            $newxxinv->xxinv_part = $dataPurchaseOrderDetail->pod_part ?? '';
-                            $newxxinv->xxinv_loc = $location;
-                            $newxxinv->xxinv_lot = $lotserial;
-                            $newxxinv->xxinv_site = $site;
-                            $newxxinv->xxinv_level = $dataPallet->rdp_level_penyimpanan ?? '';
-                            $newxxinv->xxinv_bin = $dataPallet->rdp_bin_penyimpanan ?? '';
-                            $newxxinv->xxinv_wrh = $dataReceipt->rd_building_penyimpanan ?? '';
-                            $newxxinv->xxinv_qtyoh = $dataPallet->rdp_qty_penyimpanan ?? 0;
-                            $newxxinv->xxinv_qty_wrh = $dataPallet->rdp_qty_penyimpanan ?? 0;
-                            $newxxinv->xxinv_ref = $ref;
-                            $newxxinv->xxinv_entry_date = $dataReceipt->rd_tanggal_datang;
-                            $newxxinv->xxinv_exp_date = $expireddate;
-                            $newxxinv->xxinv_rel_date = $retestdate;
-
-                            $newxxinv->save();
+                                $newxxinv->save();
+                            }
                         }
                         $qtytotal  = $dataReceipt->rd_qty_terima * $dataReceipt->rd_qty_potensi;
                         $wsaData = (new WSAServices())->wsaInsertCrtWms($site, $dataPurchaseOrderDetail->pod_part, $lotserial, $ref, $qtytotal);
@@ -370,7 +399,7 @@ class APIPurchaseOrderApprovalController extends Controller
                     }
                     break;
             }
-           
+
             DB::commit();
             return response()->json([
                 'Status' => 'Success',

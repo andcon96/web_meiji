@@ -59,9 +59,9 @@ class APIBarangJadi extends Controller
 
         if ($trfdata->isEmpty()) {
             return response()->json([
-                'Status' => 'Error',
-                'Message' => 'Data Not Found.',
-            ], 422);
+                // 'Status' => 'Error',
+                // 'Message' => 'Data Not Found.',
+            ]);
         }
 
         return GeneralResources::collection($trfdata);

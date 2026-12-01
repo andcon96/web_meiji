@@ -15,6 +15,7 @@ class APIShipperConfirmController extends Controller
 {
     public function index(Request $request)
     {
+        log::info(Auth::user()->id);
         $data = ShipperConfirm::query()
             ->with([
                 'getShipmentScheduleMaster.getShipmentScheduleDetail.shipmentScheduleLoc',

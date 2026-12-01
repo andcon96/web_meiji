@@ -125,7 +125,7 @@ class ItemLocationController extends Controller
             toast('Item Location successfully uploaded', 'success');
             return back();
         } catch (Exception $e) {
-            alert()->error('Error', 'Upload Gagal, Silahkan coba lagi');
+            alert()->error('Error', 'Failed to upload Item Location. Please check the file and try again.')->persistent('Dismiss');
             return back();
         }
     }
