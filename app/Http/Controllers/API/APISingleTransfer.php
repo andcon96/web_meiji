@@ -1442,6 +1442,7 @@ class APISingleTransfer extends Controller
 
             // Kurangi inventory asal
             $invFrom->xxinv_qtyoh -= $qty;
+            $invFrom->xxinv_qty_wrh -= $qty;
             $invFrom->save();
             $newTransferData = new SingleTransfer();
             $newTransferData->st_trfid = $newPrefix;
