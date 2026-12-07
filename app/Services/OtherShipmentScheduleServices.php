@@ -465,7 +465,7 @@ class OtherShipmentScheduleServices
             return true;
         } catch (Exception $err) {
             DB::rollBack();
-            Log::error("Update Other Shipment Schedule Failed: " . $err->getMessage());
+            Log::error("Update Other transaction Failed: " . $err->getMessage());
             dd($err);
             return false;
         }

@@ -57,7 +57,7 @@ class APIOtherShipmentPreparationController extends Controller
             return response()->json(
                 [
                     'Status' => 'Error',
-                    'Message' => 'No Other Shipment Schedule found.',
+                    'Message' => 'No Other Transaction found.',
                 ],
                 422,
             );
@@ -75,7 +75,7 @@ class APIOtherShipmentPreparationController extends Controller
             return response()->json(
                 [
                     'Status' => 'Error',
-                    'Message' => 'No Other Shipment Schedule found.',
+                    'Message' => 'No Other Transaction found.',
                 ],
                 422,
             );
@@ -244,7 +244,7 @@ class APIOtherShipmentPreparationController extends Controller
         $shipmentPreparation = OtherShipmentPreparationMstr::with([
             'getOtherShipmentPreparationDet.getOtherShipmentScheduleLocation.getOtherShipmentScheduleDet.getOtherShipmentScheduleMaster',
         ])->find($id);
-        dd($shipmentPreparation);
+        // dd($shipmentPreparation);
         if (! $shipmentPreparation) {
             return response()->json(
                 [

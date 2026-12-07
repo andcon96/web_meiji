@@ -113,7 +113,7 @@ class WSAServices
             '</meiji_last_batch>' .
             '</Body>' .
             '</Envelope>';
-        
+
         $curlOptions = [
             CURLOPT_URL => $qxUrl,
             CURLOPT_CONNECTTIMEOUT => $timeout,        // in seconds, 0 = unlimited / wait indefinitely.
@@ -164,11 +164,13 @@ class WSAServices
         $dataBatchWeb = ReceiptDetail::where('rd_status', '!=', 'Approved')->get();
         $dataBatchInventory = xxinvDet::query();
         $dataBatchInventory->where('xxinv_part',$item);
+        
         if ($batch != '') {
             $batch = '%' . $batch . '%';
             $dataBatchInventory->where('xxinv_lot', 'like', $batch);
         }
         $dataInventory = $dataBatchInventory->groupBy('xxinv_lot')->orderBy('xxinv_lot', 'desc')->select('xxinv_lot')->get();
+        
         if(count($dataInventory) > 0){
             $qdocResult = 'true';
         }
@@ -191,6 +193,7 @@ class WSAServices
         $lotsIndex = array_flip(array_column(array_map(fn($d) => (array)$d, $dataloop), 't_lot'));
 
         foreach ($dataInventory as $datas) {
+            
             if (!isset($lotsIndex[$datas->xxinv_lot])) {
                 $lotsIndex[$datas->xxinv_lot] = true;
 

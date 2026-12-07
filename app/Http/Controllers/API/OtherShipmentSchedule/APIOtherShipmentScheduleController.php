@@ -169,7 +169,7 @@ public function store(Request $request)
         return response()->json(
             [
                 'Status' => 'Error',
-                'Message' => 'Failed To Save Other Shipment Schedule.',
+                'Message' => 'Failed To Save Other Transaction.',
             ],
             422,
         );
@@ -178,7 +178,7 @@ public function store(Request $request)
     return response()->json(
         [
             'status' => 'success',
-            'message' => 'Other Shipment schedule has been created',
+            'message' => 'Other Transaction has been created',
         ],
         200,
         ['Content-Type' => 'application/json'],
@@ -212,7 +212,7 @@ public function store(Request $request)
             return response()->json(
                 [
                     'status' => 'Error',
-                    'message' => 'Failed to delete other shipment schedule',
+                    'message' => 'Failed to delete other transaction',
                 ],
                 422,
                 ['Content-Type' => 'application/json'],
@@ -223,7 +223,7 @@ public function store(Request $request)
         return response()->json(
             [
                 'status' => 'success',
-                'message' => 'Other shipment schedule has been deleted',
+                'message' => 'Other transaction has been deleted',
             ],
             200,
             ['Content-Type' => 'application/json'],
@@ -239,7 +239,7 @@ public function store(Request $request)
             return response()->json(
                 [
                     'status' => 'Error',
-                    'message' => 'Failed to fetch other shipment schedule data',
+                    'message' => 'Failed to fetch other transaction data',
                 ],
                 422,
                 ['Content-Type' => 'application/json'],
@@ -271,7 +271,7 @@ public function store(Request $request)
             return response()->json(
                 [
                     'Status' => 'Error',
-                    'Message' => 'Failed To Update Other Shipment Schedule.',
+                    'Message' => 'Failed To Update Other Transaction.',
                 ],
                 422,
             );
@@ -280,7 +280,7 @@ public function store(Request $request)
         return response()->json(
             [
                 'status' => 'success',
-                'message' => 'Other Shipment schedule has been updated',
+                'message' => 'Other Transaction has been updated',
             ],
             200,
             ['Content-Type' => 'application/json'],

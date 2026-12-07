@@ -43,7 +43,7 @@ class APIPurchaseOrderController extends Controller
             ->where('rm_rn_number', 'LIKE', $search)
             ->exists();
 
-            $receiptMasterid = ReceiptMaster::query()
+        $receiptMasterid = ReceiptMaster::query()
             ->where('rm_rn_number', 'LIKE', $search)
             ->pluck('id')
             ->toArray();
@@ -56,18 +56,17 @@ class APIPurchaseOrderController extends Controller
                 if ($req->search && $isreceiptMaster && !$isreceiptDetail) {
                     $query->where(function ($q) use ($search) {
                         $q->where('rm_rn_number', 'LIKE', $search);
-                            
                     });
                 }
             },
             // 'getReceipt.getDetailReceipt' => function ($query) {
             //     $query->orderBy('created_at', 'desc'); // order receipt details
             // },
-            'getReceipt.getDetailReceipt' => function ($query) use ($req, $search, $isreceiptDetail,$receiptMasterid) {
+            'getReceipt.getDetailReceipt' => function ($query) use ($req, $search, $isreceiptDetail, $receiptMasterid) {
                 $query->orderBy('created_at', 'desc');
                 // Only filter detail receipts if the search is targeting detail fields
                 if ($req->search && $isreceiptDetail) {
-                    $query->where(function ($q) use ($search,$receiptMasterid) {
+                    $query->where(function ($q) use ($search, $receiptMasterid) {
                         $q->whereIn('rd_rm_id', $receiptMasterid)
                             ->orwhere('rd_nama_barang', 'LIKE', $search)
                             ->orWhere('rd_nomor_buku', 'LIKE', $search);
@@ -93,7 +92,7 @@ class APIPurchaseOrderController extends Controller
         if ($req->search) {
             $data->where('po_nbr', 'LIKE', '%' . $req->search . '%')
                 ->orWhere('po_vend', 'LIKE', '%' . $req->search . '%')
-                
+
                 // ->orWhere('po_vend_desc', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt', 'rm_rn_number', 'LIKE', '%' . $req->search . '%')
                 ->orWhereRelation('getReceipt.getDetailReceipt', 'rd_nomor_buku', 'LIKE', '%' . $req->search . '%')
@@ -430,7 +429,7 @@ class APIPurchaseOrderController extends Controller
         if ($req->item) {
             $itemCode = $req->item;
         }
-        if($req->search){
+        if ($req->search) {
             $warehouse = $req->search;
         }
 
@@ -908,7 +907,6 @@ class APIPurchaseOrderController extends Controller
     {
         $wsaData = (new WSAServices())->wsaLastBatch($req->search, $req->search2);
         if ($wsaData[0] == 'false') {
-
             $xxinvdet = xxinvDet::where('xxinv_part', $req->search2)->where('xxinv_lot', $req->search)->first();
 
             if (!$xxinvdet) {
@@ -918,6 +916,7 @@ class APIPurchaseOrderController extends Controller
                 ], 200);
             }
         }
+
 
 
         return response()->json($wsaData[0], 422);
@@ -1469,18 +1468,18 @@ class APIPurchaseOrderController extends Controller
         $results = xxinvDet::query()
             ->where('xxinv_domain', $domainCode)
             ->where('xxinv_wrh', $warehouse);
-            if($search !== '') {
-                $results->where(function ($query) use ($search) {
-                    $query->where('xxinv_level', 'like', '%' . $search . '%')
-                          ->orWhere('xxinv_bin', 'like', '%' . $search . '%');
-                });
-            }
-            
-            
-            // ->when($location !== '', fn ($q) => $q->where('xxinv_loc', $location))
-            // ->when($binSearch !== '', fn($q) => $q->where('xxinv_bin', $binSearch))
-            // ->when($levelsearch !== '', fn($q) => $q->where('xxinv_level', $levelsearch))
-            $results = $results->selectRaw('max(xxinv_part) as xxinv_part, max(xxinv_loc) as xxinv_loc, max(xxinv_lot) as xxinv_lot, xxinv_bin, xxinv_level, xxinv_site, xxinv_wrh, max(xxinv_qty_pick) as xxinv_qty_pick, sum(xxinv_qtyoh) as xxinv_qtyoh')
+        if ($search !== '') {
+            $results->where(function ($query) use ($search) {
+                $query->where('xxinv_level', 'like', '%' . $search . '%')
+                    ->orWhere('xxinv_bin', 'like', '%' . $search . '%');
+            });
+        }
+
+
+        // ->when($location !== '', fn ($q) => $q->where('xxinv_loc', $location))
+        // ->when($binSearch !== '', fn($q) => $q->where('xxinv_bin', $binSearch))
+        // ->when($levelsearch !== '', fn($q) => $q->where('xxinv_level', $levelsearch))
+        $results = $results->selectRaw('max(xxinv_part) as xxinv_part, max(xxinv_loc) as xxinv_loc, max(xxinv_lot) as xxinv_lot, xxinv_bin, xxinv_level, xxinv_site, xxinv_wrh, max(xxinv_qty_pick) as xxinv_qty_pick, sum(xxinv_qtyoh) as xxinv_qtyoh')
             ->groupBy('xxinv_wrh', 'xxinv_level', 'xxinv_bin', 'xxinv_site')
             ->orderBy('xxinv_level')
             ->orderBy('xxinv_bin')
@@ -1493,13 +1492,13 @@ class APIPurchaseOrderController extends Controller
             //     'Status' => 'Error',
             //     'Message' => 'No Data Available',
             // ], 422);
-             return response()->json([]);
+            return response()->json([]);
         }
 
         $temp = collect();
 
         foreach ($results as $row) {
-            
+
             if ($row->xxinv_qtyoh == 0) {
                 $temp->push([
                     't_domain' => $domainCode,

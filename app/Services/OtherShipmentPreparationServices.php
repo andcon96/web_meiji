@@ -36,15 +36,13 @@ class OtherShipmentPreparationServices
                 $ospmNumber = $otherShipmentPreparationMstr->ospm_number;
                 // Hapus semua detail dan lokasi terkait
                 $othershipmentpreparationdet = OtherShipmentPreparationDet::where('ospm_id', $otherShipmentPreparationMstr->id)->get();
-                foreach($othershipmentpreparationdet as $prepDet) {
+                foreach ($othershipmentpreparationdet as $prepDet) {
                     $location = OtherShipmentScheduleLoc::find($prepDet->ossl_id);
                     if ($location) {
                         $location->delete();
                         $prepDet->delete();
                     }
-                    
                 }
-                
             }
             $totalMatch = 0;
             $otherShipmentPreparationMstr->ospm_status = 'Draft';
@@ -65,7 +63,7 @@ class OtherShipmentPreparationServices
                     // $otherShipmentScheduleDet->ossd_qty_ord += $shipmentPreparation['totalPickedQty'];
 
                     foreach ($shipmentPreparation['locations'] as $locationDetail) {
-                        if($locationDetail['qtyPick'] <= 0){
+                        if ($locationDetail['qtyPick'] <= 0) {
                             continue;
                         }
                         $qtyTransfer = $locationDetail['qtyPick'];
@@ -172,24 +170,23 @@ class OtherShipmentPreparationServices
 
             $otherShipmentPreparationMstr->ospm_status = 'Waiting for approval';
             $otherShipmentPreparationMstr->save();
-            
+
             // Buat packing replenishment detail + Buat packing replenishment history
             foreach ($otherShipmentPreparation as $shipmentPreparation) {
                 foreach ($shipmentPreparation['locations'] as $locationDetail) {
-                    if($locationDetail['qtyPick'] <= 0){
-                            continue;
-                        }
+                    if ($locationDetail['qtyPick'] <= 0) {
+                        continue;
+                    }
                     $othershipmentscheduledetloc = OtherShipmentScheduleLoc::where('ossd_id', $shipmentPreparation['id'])
-                    ->where('ossl_warehouse',$locationDetail['wh'])
-                    ->where('ossl_site',$locationDetail['site'])
-                    ->where('ossl_bin',$locationDetail['bin'])
-                    ->where('ossl_level',$locationDetail['level'])
-                    ->where('ossl_location',$locationDetail['loc'])
-                    ->where('ossl_lotserial',$locationDetail['lot'])
-                    ->first();
+                        ->where('ossl_warehouse', $locationDetail['wh'])
+                        ->where('ossl_site', $locationDetail['site'])
+                        ->where('ossl_bin', $locationDetail['bin'])
+                        ->where('ossl_level', $locationDetail['level'])
+                        ->where('ossl_location', $locationDetail['loc'])
+                        ->where('ossl_lotserial', $locationDetail['lot'])
+                        ->first();
 
-                    $shipmentPreparationDet = OtherShipmentPreparationDet::
-                    where('ospm_id', $otherShipmentPreparationMstr->id)
+                    $shipmentPreparationDet = OtherShipmentPreparationDet::where('ospm_id', $otherShipmentPreparationMstr->id)
                         ->where('ossl_id', $othershipmentscheduledetloc->id)
                         ->first();
 
@@ -286,11 +283,13 @@ class OtherShipmentPreparationServices
         DB::beginTransaction();
 
         try {
-            $otherShipmentPreparationApprovalData = OtherShipmentPreparationApproval::where('id', $otherShipmentPreparation['id'])->first();
-            $otherShipmentPreparationApprovalData->ospa_status = 'Rejected';
-            $otherShipmentPreparationApprovalData->ospa_reason = $reason;
-            $otherShipmentPreparationApprovalData->updated_by = Auth::user()->id;
-            $otherShipmentPreparationApprovalData->save();
+            $idothershipment = $otherShipmentPreparation['ospm_id'];
+
+            $otherShipmentPreparationApprovalData = OtherShipmentPreparationApproval::where('ospm_id', $otherShipmentPreparation['id'])->first();
+            // $otherShipmentPreparationApprovalData->ospa_status = 'Rejected';
+            // $otherShipmentPreparationApprovalData->ospa_reason = $reason;
+            // $otherShipmentPreparationApprovalData->updated_by = Auth::user()->id;
+            // $otherShipmentPreparationApprovalData->save();
 
             $otherShipmentPreparationApprovalHist = new OtherShipmentPreparationApprovalHist();
             $otherShipmentPreparationApprovalHist->ospm_number =
@@ -303,6 +302,8 @@ class OtherShipmentPreparationServices
             $otherShipmentPreparationApprovalHist->created_by = Auth::user()->id;
             $otherShipmentPreparationApprovalHist->save();
 
+
+
             $otherShipmentScheduleMstr = OtherShipmentScheduleMstr::where('ossm_number', $otherShipmentScheduleNumber)->first();
             $otherShipmentScheduleMstr->ossm_status = 'Rejected';
             $otherShipmentScheduleMstr->updated_by = Auth::user()->id;
@@ -312,8 +313,10 @@ class OtherShipmentPreparationServices
                 'id',
                 $otherShipmentPreparation['get_other_shipment_preparation_mstr']['id'],
             )->first();
-            $otherShipmentPreparationMaster->ospm_status = 'Rejected';
-            $otherShipmentPreparationMaster->save();
+
+
+            // $otherShipmentPreparationMaster->ospm_status = 'Rejected';
+            // $otherShipmentPreparationMaster->save();
 
             // Rollback inventory dan qty pick
             $otherShipmentPreparationMaster = OtherShipmentPreparationMstr::with([
@@ -387,6 +390,11 @@ class OtherShipmentPreparationServices
                     // $location->delete();
                 }
             }
+            OtherTransactionConfirm::where('otpm_id', $idothershipment)->delete();
+            OtherShipmentPreparationApproval::where('ospm_id', $idothershipment)->delete();
+            OtherShipmentPreparationDet::where('ospm_id', $idothershipment)->delete();
+            OtherShipmentPreparationMstr::where('id',$idothershipment)->delete();
+
             DB::commit();
 
             return true;

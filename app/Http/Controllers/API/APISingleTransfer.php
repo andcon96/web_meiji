@@ -80,7 +80,8 @@ class APISingleTransfer extends Controller
         Log::info('receiptItem start');
 
         DB::beginTransaction();
-
+        log::info($req->all());
+        // dd('sto-p');
         try {
             $trfid = $req->trfid;
 
@@ -99,7 +100,7 @@ class APISingleTransfer extends Controller
             }
 
             // 3. Validasi Status Double Receipt
-            if (strtoupper($data->st_status) === 'RECEIVED') {
+            if (strtoupper($data->st_status) == 'RECEIVED') {
                 throw new Exception("Transfer '{$trfid}' sudah pernah diproses (Status: Received).");
             }
 
@@ -132,20 +133,21 @@ class APISingleTransfer extends Controller
             if (empty($locto)) {
                 throw new Exception('Location To wajib diisi.');
             }
-            if ($wip === false) {
+            if ($wip == 'false') {
                 if (empty($buildingto)) {
                     throw new Exception('Warehouse To wajib diisi.');
                 }
+               
             } else {
                 $buildingto = "wip";
             }
 
-            if ($wip === false) {
+            if ($wip == 'false') {
                 if (empty($levelto)) {
                     throw new Exception('Level To wajib diisi.');
                 }
             }
-            if ($wip === false) {
+            if ($wip == 'false') {
                 if (empty($binto)) {
                     throw new Exception('Bin To wajib diisi.');
                 }
@@ -181,6 +183,7 @@ class APISingleTransfer extends Controller
             // Potong Stok Asal
             // $invFrom->xxinv_qtyoh -= $qtyoh;
             $invFrom->xxinv_qty_wrh -= $qtyoh;
+            $invFrom->xxinv_qtyoh -= $qtyoh;
             $invFrom->save();
 
             Log::info('Transfer data valid', [
@@ -1441,8 +1444,8 @@ class APISingleTransfer extends Controller
             }
 
             // Kurangi inventory asal
-            $invFrom->xxinv_qtyoh -= $qty;
-            $invFrom->save();
+            // $invFrom->xxinv_qtyoh -= $qty;
+            // $invFrom->save();
             $newTransferData = new SingleTransfer();
             $newTransferData->st_trfid = $newPrefix;
             $newTransferData->st_item = $item;

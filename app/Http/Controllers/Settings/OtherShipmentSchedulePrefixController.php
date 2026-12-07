@@ -41,12 +41,12 @@ class OtherShipmentSchedulePrefixController extends Controller
 
             DB::commit();
 
-            toast("Successfully created other shipment schedule prefix", "success");
+            toast("Successfully created other transaction prefix", "success");
         } catch (\Exception $err) {
             DB::rollBack();
             dd($err);
 
-            toast("Failed to create other shipment schedule prefix", "error");
+            toast("Failed to create other transaction prefix", "error");
         }
 
         return redirect()->back()->withInput();
@@ -63,11 +63,11 @@ class OtherShipmentSchedulePrefixController extends Controller
 
             DB::commit();
 
-            toast("Successfully delete other shipment schedule prefix", "success");
+            toast("Successfully delete other transaction prefix", "success");
         } catch (\Exception $err) {
             DB::rollBack();
 
-            toast("Failed to delete other shipment schedule prefix", "error");
+            toast("Failed to delete other transaction prefix", "error");
         }
 
         return redirect()->back();
@@ -97,11 +97,11 @@ class OtherShipmentSchedulePrefixController extends Controller
 
             DB::commit();
 
-            toast("Successfully update other shipment schedule prefix", "success");
+            toast("Successfully update other transaction prefix", "success");
         } catch (\Exception $err) {
             DB::rollBack();
 
-            toast("Failed to update other shipment schedule prefix", "error");
+            toast("Failed to update other transaction prefix", "error");
         }
 
         return redirect()->back();

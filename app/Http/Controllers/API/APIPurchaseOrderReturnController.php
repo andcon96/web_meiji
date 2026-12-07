@@ -216,6 +216,10 @@ class APIPurchaseOrderReturnController extends Controller
                     $xxinvDet->xxinv_qty_wrh = $xxinvDet->xxinv_qty_wrh - $pallet->rdp_qty_penyimpanan;
                     $xxinvDet->save();
 
+                    if($xxinvDet->xxinv_qtyoh == 0){
+                        
+                        $xxinvDet->delete();
+                    }
 
                     // Transaction History
                     $newTransactionHistory = new TransactionHistory();
